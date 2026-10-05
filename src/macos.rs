@@ -135,11 +135,8 @@ fn build_menu(locale: crate::i18n::Locale) -> tray_icon::menu::Result<Menu> {
             gettext(locale, "Zoom Out").as_ref(),
             Some("Super+Minus"),
         ),
-        &item(
-            "zoom-reset",
-            gettext(locale, "Actual Size").as_ref(),
-            Some("Super+Digit0"),
-        ),
+        // Cmd+0 searches chats and messages, so Actual Size has no key.
+        &item("zoom-reset", gettext(locale, "Actual Size").as_ref(), None),
         &Native::separator(),
         &Native::fullscreen(None),
     ])?;
@@ -374,7 +371,6 @@ mod tests {
             "Super+KeyN",
             "Super+Comma",
             "Super+Equal",
-            "Super+Digit0",
             "Super+Shift+KeyZ",
         ] {
             shortcut
