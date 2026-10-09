@@ -23,6 +23,7 @@ pub mod calls;
 pub mod camera;
 #[cfg(target_os = "linux")]
 pub mod clipboard;
+pub mod data_folder;
 #[cfg(any(test, feature = "demo"))]
 pub mod demo;
 pub mod diagnostics;
