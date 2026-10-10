@@ -103,4 +103,5 @@ keep scrolling up from the same spot.
 ## Try it in your own chat
 
 Use WhatsApp's **Message yourself** chat to try messages, reactions, edits,
-voice messages, and attachments privately.
+voice messages, and attachments privately. The paper plane beside your number,
+in the menu under your own picture at the top of the chat list, opens it.
