@@ -1107,9 +1107,9 @@ fn registered_number(typed: &str, jid: &Jid, pn_jid: Option<&Jid>) -> String {
 fn device_name() -> String {
     let host = crate::util::hostname();
     if host.is_empty() {
-        "ZapFast".to_owned()
+        "WhatZap".to_owned()
     } else {
-        format!("ZapFast ({host})")
+        format!("WhatZap ({host})")
     }
 }
 
@@ -4968,7 +4968,7 @@ impl Worker {
                         self.locale,
                         "WhatsApp rejected this version of ZapFast. Update the app",
                     )
-                    .into_owned(),
+                    .replace("ZapFast", "WhatZap"),
                 ));
             }
             E::Messages(batch) => {
@@ -8089,7 +8089,7 @@ impl Worker {
             }
             let error =
                 crate::i18n::gettext(self.locale, "This conversation is read-only in ZapFast")
-                    .into_owned();
+                    .replace("ZapFast", "WhatZap");
             if matches!(&command, Command::CreatePoll { .. }) {
                 self.emit(Event::PollCreated {
                     chat: chat.clone(),
@@ -8680,7 +8680,7 @@ impl Worker {
                 let waker = self.waker.clone();
                 tokio::task::spawn_blocking(move || {
                     if let Some(path) = rfd::FileDialog::new()
-                        .set_title("Choose where ZapFast keeps its data")
+                        .set_title("Choose where WhatZap keeps its data")
                         .pick_folder()
                     {
                         let _ = events.send(Event::DataFolderPicked(path));
@@ -9459,7 +9459,7 @@ impl Worker {
                             self.locale,
                             "ZapFast is not connected to WhatsApp",
                         )
-                        .into_owned()),
+                        .replace("ZapFast", "WhatZap")),
                     });
                     return;
                 };
@@ -9493,7 +9493,7 @@ impl Worker {
                             self.locale,
                             "ZapFast is not connected to WhatsApp",
                         )
-                        .into_owned()),
+                        .replace("ZapFast", "WhatZap")),
                     });
                     return;
                 };
@@ -9805,7 +9805,7 @@ impl Worker {
                                 self.locale,
                                 "The phone cleared this chat, but ZapFast could not clear it here",
                             )
-                            .into_owned(),
+                            .replace("ZapFast", "WhatZap"),
                         ));
                     }
                 } else {
@@ -11168,7 +11168,7 @@ impl Worker {
             if !reported_read_only {
                 self.emit(Event::Error(
                     crate::i18n::gettext(self.locale, "This conversation is read-only in ZapFast")
-                        .into_owned(),
+                        .replace("ZapFast", "WhatZap"),
                 ));
                 reported_read_only = true;
             }
@@ -12840,7 +12840,7 @@ impl Worker {
                 }
             }
             Err(_) => {
-                self.emit(Event::Error(crate::i18n::gettext(self.locale, "WhatsApp accepted the deletion, but ZapFast could not remove its copy. Local cleanup is saved for restart or reconnect").into_owned()));
+                self.emit(Event::Error(crate::i18n::gettext(self.locale, "WhatsApp accepted the deletion, but ZapFast could not remove its copy. Local cleanup is saved for restart or reconnect").replace("ZapFast", "WhatZap")));
                 RemovalHere::Failed
             }
         }
@@ -22549,7 +22549,7 @@ mod receipt_tests {
         assert_eq!(id, "allowed");
         assert_eq!(job.0, PEER);
         let errors = std::iter::from_fn(|| events.try_recv().ok())
-            .filter(|event| matches!(event, Event::Error(reason) if reason == "This conversation is read-only in ZapFast"))
+            .filter(|event| matches!(event, Event::Error(reason) if reason == "This conversation is read-only in WhatZap"))
             .count();
         assert_eq!(errors, 1, "skipped jobs report one error per advance");
         assert_eq!(

@@ -232,7 +232,7 @@ impl Worker {
                             locale,
                             "Choose a folder outside ZapFast's application data",
                         );
-                        anyhow::ensure!(!parent.starts_with(root), inside.into_owned());
+                        anyhow::ensure!(!parent.starts_with(root), inside.replace("ZapFast", "WhatZap"));
                     }
                 }
                 crate::archive::chat_export::check_cancelled(&cancelled)?;
