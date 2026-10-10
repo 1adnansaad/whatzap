@@ -265,7 +265,7 @@ impl Worker {
             log::warn!("[CALL] cannot start a call: WhatsApp is not connected");
             self.emit(Event::Error(
                 crate::i18n::gettext(self.locale, "ZapFast is not connected to WhatsApp")
-                    .into_owned(),
+                    .replace("ZapFast", "WhatZap"),
             ));
             self.emit_call(placing.not_placed());
             return;
@@ -340,7 +340,7 @@ impl Worker {
             log::warn!("[CALL] cannot start a call: WhatsApp is not connected");
             self.emit(Event::Error(
                 crate::i18n::gettext(self.locale, "ZapFast is not connected to WhatsApp")
-                    .into_owned(),
+                    .replace("ZapFast", "WhatZap"),
             ));
             self.emit_call(placing.not_placed());
             return;
@@ -425,7 +425,7 @@ impl Worker {
             log::warn!("[CALL] cannot join a call link: WhatsApp is not connected");
             self.emit(Event::Error(
                 crate::i18n::gettext(self.locale, "ZapFast is not connected to WhatsApp")
-                    .into_owned(),
+                    .replace("ZapFast", "WhatZap"),
             ));
             self.emit_call(placing.not_placed());
             return;

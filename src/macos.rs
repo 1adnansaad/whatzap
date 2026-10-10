@@ -49,9 +49,9 @@ fn item(id: &str, text: &str, shortcut: Option<&str>) -> MenuItem {
 fn build_menu(locale: crate::i18n::Locale) -> tray_icon::menu::Result<Menu> {
     use crate::i18n::{gettext, pgettext};
     let menu = Menu::new();
-    let app = Submenu::new("ZapFast", true);
+    let app = Submenu::new("WhatZap", true);
     app.append_items(&[
-        &item("about", gettext(locale, "About ZapFast").as_ref(), None),
+        &item("about", gettext(locale, "About ZapFast").replace("ZapFast", "WhatZap").as_str(), None),
         &Native::separator(),
         &item(
             "settings",
@@ -61,13 +61,13 @@ fn build_menu(locale: crate::i18n::Locale) -> tray_icon::menu::Result<Menu> {
         &Native::separator(),
         &Native::services(None),
         &Native::separator(),
-        &Native::hide(Some(gettext(locale, "Hide ZapFast").as_ref())),
+        &Native::hide(Some(gettext(locale, "Hide ZapFast").replace("ZapFast", "WhatZap").as_str())),
         &Native::hide_others(None),
         &Native::show_all(None),
         &Native::separator(),
         &item(
             "quit",
-            gettext(locale, "Quit ZapFast").as_ref(),
+            gettext(locale, "Quit ZapFast").replace("ZapFast", "WhatZap").as_str(),
             Some("Super+KeyQ"),
         ),
     ])?;
@@ -148,7 +148,7 @@ fn build_menu(locale: crate::i18n::Locale) -> tray_icon::menu::Result<Menu> {
         &Native::separator(),
         &item(
             "show-window",
-            gettext(locale, "Show ZapFast").as_ref(),
+            gettext(locale, "Show ZapFast").replace("ZapFast", "WhatZap").as_str(),
             None,
         ),
     ])?;
@@ -159,7 +159,7 @@ fn build_menu(locale: crate::i18n::Locale) -> tray_icon::menu::Result<Menu> {
             gettext(locale, "Keyboard Shortcuts").as_ref(),
             Some("Super+Slash"),
         ),
-        &item("help", gettext(locale, "ZapFast Help").as_ref(), None),
+        &item("help", gettext(locale, "ZapFast Help").replace("ZapFast", "WhatZap").as_str(), None),
     ])?;
     menu.append_items(&[&app, &file, &edit, &view, &window, &help])?;
     window.set_as_windows_menu_for_nsapp();
