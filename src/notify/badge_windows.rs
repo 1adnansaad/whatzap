@@ -20,12 +20,10 @@ use windows::core::PCWSTR;
 
 const ICON_SIZE: usize = 16;
 
-const PADDING_X: usize = 1;
-const BORDER: usize = 1;
+/// The dot's radius in icon pixels; Windows scales the 16px overlay with the DPI.
+const DOT_RADIUS: f32 = 6.0;
 
-const BORDER_COLOR: [u8; 4] = [27, 31, 35, 255];
 const BADGE_COLOR: [u8; 4] = [220, 53, 69, 255];
-const TEXT_COLOR: [u8; 4] = [255, 255, 255, 255];
 
 /// Attempts at one count before waiting for the taskbar to announce itself.
 const MAX_ATTEMPTS: u8 = 5;
@@ -310,159 +308,23 @@ unsafe extern "system" fn subclass(
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
 }
 
-fn label(count: u32) -> Option<String> {
-    match count {
-        0 => None,
-        1..=99 => Some(count.to_string()),
-        _ => Some("99+".to_owned()),
-    }
-}
-
+/// A solid red dot, antialiased at its edge, or nothing at zero.
 fn overlay_rgba(count: u32) -> Vec<u8> {
     let mut rgba = vec![0; ICON_SIZE * ICON_SIZE * 4];
-    let Some(label) = label(count) else {
+    if count == 0 {
         return rgba;
-    };
-
-    let characters = label.chars().count();
-    let compact = characters > 2;
-    let glyph_width = if compact { 3 } else { 5 };
-    let glyph_height = if compact { 5 } else { 7 };
-    let padding_y = if compact { 3 } else { 2 };
-    let text_width = characters * glyph_width + characters.saturating_sub(1);
-    let inner_height = glyph_height + padding_y * 2;
-    let inner_width = (text_width + PADDING_X * 2).max(inner_height);
-    let outer_width = inner_width + BORDER * 2;
-    let outer_height = inner_height + BORDER * 2;
-    let left = (ICON_SIZE - outer_width) / 2;
-    let top = (ICON_SIZE - outer_height) / 2;
-
-    fill_capsule(
-        &mut rgba,
-        left,
-        top,
-        outer_width,
-        outer_height,
-        BORDER_COLOR,
-    );
-    fill_capsule(
-        &mut rgba,
-        left + BORDER,
-        top + BORDER,
-        inner_width,
-        inner_height,
-        BADGE_COLOR,
-    );
-
-    let text_left = left + (outer_width - text_width) / 2;
-    let text_top = top + (outer_height - glyph_height) / 2;
-    for (index, character) in label.chars().enumerate() {
-        let rows = if compact {
-            glyph_small(character).map(|rows| [rows[0], rows[1], rows[2], rows[3], rows[4], 0, 0])
-        } else {
-            glyph_large(character)
-        };
-        let Some(rows) = rows else {
-            continue;
-        };
-        let glyph_left = text_left + index * (glyph_width + 1);
-        for (row, bits) in rows.into_iter().take(glyph_height).enumerate() {
-            for column in 0..glyph_width {
-                if bits & (1 << (glyph_width - column - 1)) != 0 {
-                    set_pixel(&mut rgba, glyph_left + column, text_top + row, TEXT_COLOR);
-                }
-            }
+    }
+    let center = ICON_SIZE as f32 / 2.0;
+    for (index, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let x = (index % ICON_SIZE) as f32 + 0.5 - center;
+        let y = (index / ICON_SIZE) as f32 + 0.5 - center;
+        let coverage = (DOT_RADIUS + 0.5 - x.hypot(y)).clamp(0.0, 1.0);
+        if coverage > 0.0 {
+            *pixel = BADGE_COLOR;
+            pixel[3] = (coverage * 255.0).round() as u8;
         }
     }
     rgba
-}
-
-fn glyph_small(character: char) -> Option<[u8; 5]> {
-    Some(match character {
-        '0' => [0b111, 0b101, 0b101, 0b101, 0b111],
-        '1' => [0b010, 0b110, 0b010, 0b010, 0b111],
-        '2' => [0b111, 0b001, 0b111, 0b100, 0b111],
-        '3' => [0b111, 0b001, 0b111, 0b001, 0b111],
-        '4' => [0b101, 0b101, 0b111, 0b001, 0b001],
-        '5' => [0b111, 0b100, 0b111, 0b001, 0b111],
-        '6' => [0b111, 0b100, 0b111, 0b101, 0b111],
-        '7' => [0b111, 0b001, 0b010, 0b010, 0b010],
-        '8' => [0b111, 0b101, 0b111, 0b101, 0b111],
-        '9' => [0b111, 0b101, 0b111, 0b001, 0b111],
-        '+' => [0b000, 0b010, 0b111, 0b010, 0b000],
-        _ => return None,
-    })
-}
-
-fn glyph_large(character: char) -> Option<[u8; 7]> {
-    Some(match character {
-        '0' => [
-            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
-        ],
-        '1' => [
-            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
-        ],
-        '2' => [
-            0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111,
-        ],
-        '3' => [
-            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
-        ],
-        '4' => [
-            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
-        ],
-        '5' => [
-            0b11111, 0b10000, 0b10000, 0b11110, 0b00001, 0b00001, 0b11110,
-        ],
-        '6' => [
-            0b01110, 0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110,
-        ],
-        '7' => [
-            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
-        ],
-        '8' => [
-            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
-        ],
-        '9' => [
-            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110,
-        ],
-        _ => return None,
-    })
-}
-
-fn fill_capsule(
-    rgba: &mut [u8],
-    left: usize,
-    top: usize,
-    width: usize,
-    height: usize,
-    color: [u8; 4],
-) {
-    let radius = height as f32 / 2.0;
-    let center_y = top as f32 + radius;
-    let left_center = left as f32 + radius;
-    let right_center = left as f32 + width as f32 - radius;
-    for y in top..top + height {
-        for x in left..left + width {
-            let px = x as f32 + 0.5;
-            let center_x = if px < left_center {
-                left_center
-            } else if px > right_center {
-                right_center
-            } else {
-                set_pixel(rgba, x, y, color);
-                continue;
-            };
-            if (px - center_x).powi(2) + (y as f32 + 0.5 - center_y).powi(2) <= radius.powi(2) {
-                set_pixel(rgba, x, y, color);
-            }
-        }
-    }
-}
-
-fn set_pixel(rgba: &mut [u8], x: usize, y: usize, color: [u8; 4]) {
-    let start = (y * ICON_SIZE + x) * 4;
-    rgba[start..start + 4].copy_from_slice(&color);
 }
 
 #[cfg(test)]
@@ -470,32 +332,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn large_counts_use_a_compact_label() {
-        assert_eq!(label(0), None);
-        assert_eq!(label(7).as_deref(), Some("7"));
-        assert_eq!(label(42).as_deref(), Some("42"));
-        assert_eq!(label(100).as_deref(), Some("99+"));
-    }
-
-    #[test]
     fn zero_has_no_overlay_pixels() {
         assert!(overlay_rgba(0).iter().all(|channel| *channel == 0));
     }
 
     #[test]
-    fn unread_count_is_drawn_on_a_transparent_overlay() {
-        for count in [1, 42, 100] {
+    fn unread_messages_draw_a_smooth_dot_on_a_transparent_overlay() {
+        for count in [1, 100] {
             let icon = overlay_rgba(count);
             let pixels = icon.as_chunks::<4>().0;
-            assert!(pixels.contains(&BADGE_COLOR));
-            assert!(pixels.contains(&TEXT_COLOR));
             assert_eq!(pixels[0], [0; 4]);
+            assert_eq!(pixels[ICON_SIZE / 2 * ICON_SIZE + ICON_SIZE / 2], BADGE_COLOR);
+            assert!(pixels.iter().any(|pixel| (1..255).contains(&pixel[3])));
         }
-    }
-
-    #[test]
-    fn plus_sign_is_centred() {
-        assert_eq!(glyph_small('+'), Some([0b000, 0b010, 0b111, 0b010, 0b000]));
     }
 
     #[test]
