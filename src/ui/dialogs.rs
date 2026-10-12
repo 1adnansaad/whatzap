@@ -402,6 +402,10 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
         search.request_focus();
     }
     let needle = crate::util::search_key(app.new_chat_search.trim());
+    // A typed or pasted number matches contacts by its digits, and one long
+    // enough can be messaged even when it is no contact (Enter does it too).
+    let number = crate::util::typed_number(&app.new_chat_search);
+    let phone_needle = number.clone().unwrap_or_else(|| needle.clone());
     let mut contacts = app.contacts.clone();
     for chat in &app.chats {
         if chat.kind == crate::model::ChatKind::Direct {
@@ -423,20 +427,38 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
                 && (needle.is_empty()
                     || crate::util::search_key(&app.display_name(&contact.id)).contains(&needle)
                     || crate::model::phone_of(&contact.id)
-                        .is_some_and(|phone| phone.contains(&needle)))
+                        .is_some_and(|phone| phone.contains(&phone_needle)))
         })
         .collect();
     contacts.sort_by_key(|contact| crate::util::search_key(&app.display_name(&contact.id)));
+    // A listed contact with exactly this number already opens its chat, and
+    // ourselves and locked chats stay out, as they do from the list.
+    let number = number.filter(|digits| {
+        let id = format!("{digits}@s.whatsapp.net");
+        digits.len() >= 7
+            && app.me.as_deref() != Some(id.as_str())
+            && !app.chat(&id).is_some_and(|chat| chat.locked)
+            && !contacts.iter().any(|contact| contact.id == id)
+    });
+    if let Some(digits) = &number
+        && search.lost_focus()
+        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+    {
+        super::chats::message_number(app, digits);
+    }
     egui::ScrollArea::vertical()
         .id_salt("new-chat-contacts")
         .max_height((ui.ctx().content_rect().height() - 280.0).clamp(100.0, 420.0))
         .auto_shrink([false, true])
         .show(ui, |ui| {
+            if let Some(digits) = &number {
+                super::chats::number_row(app, ui, digits);
+            }
             let offer_self = app.offers_self(&needle);
             if offer_self {
                 super::chats::self_row(app, ui);
             }
-            if contacts.is_empty() && !offer_self {
+            if contacts.is_empty() && !offer_self && number.is_none() {
                 theme::text(
                     ui,
                     "No matching contacts",
