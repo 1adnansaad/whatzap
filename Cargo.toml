@@ -187,6 +187,9 @@ epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "ba6790fe7
 # macOS window is ordered out before it closes, so a Touch Bar exception
 # cannot leave it on screen (#260, rust-windowing/winit#4728).
 winit = { git = "https://github.com/crmne/winit", rev = "ed7caa9023f10b397f5b6ec8284a840cbd8a6f65" }
+# Fork only (FORK.md): tray-icon 0.25.1 with the Windows tray menu kept off
+# the taskbar, which an auto-hidden taskbar otherwise covers.
+tray-icon = { git = "https://github.com/1adnansaad/tray-icon", rev = "84edf737a05fdbd290b4e46daec87f0ac3b366c3" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-tokio-crypto-rust"] }
