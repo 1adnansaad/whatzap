@@ -878,6 +878,19 @@ fn country_code_len(digits: &str) -> usize {
     }
 }
 
+/// The digits of text that reads as a phone number, as people paste them:
+/// `+1 (555) 123-4567`, `44.20.7946.0000`, or with the `00` international
+/// prefix, which no country code starts with.
+pub fn typed_number(text: &str) -> Option<String> {
+    let text = text.trim();
+    if !text.chars().all(|c| c.is_ascii_digit() || " +-().".contains(c)) {
+        return None;
+    }
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits.strip_prefix("00").unwrap_or(&digits);
+    (!digits.is_empty()).then(|| digits.to_owned())
+}
+
 /// The machine's hostname, or an empty string if it cannot be read.
 pub fn hostname() -> String {
     gethostname::gethostname().to_string_lossy().into_owned()
@@ -1404,6 +1417,17 @@ mod tests {
         assert_eq!(phone("50481234567"), "+504 8123-4567");
         assert_eq!(phone("50422345678"), "+504 2234-5678");
         assert_eq!(phone(""), "");
+    }
+
+    #[test]
+    fn pasted_numbers_read_as_digits() {
+        let number = |text| super::typed_number(text);
+        assert_eq!(number("+1 (555) 123-4567").as_deref(), Some("15551234567"));
+        assert_eq!(number(" 0044 20 7946 0000 ").as_deref(), Some("442079460000"));
+        assert_eq!(number("923001234567").as_deref(), Some("923001234567"));
+        assert_eq!(number("Bob 2"), None);
+        assert_eq!(number("+ -"), None);
+        assert_eq!(number(""), None);
     }
 
     #[test]
