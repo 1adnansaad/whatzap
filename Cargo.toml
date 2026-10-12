@@ -252,6 +252,9 @@ epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "6ce633ba5
 # and recreation (rust-windowing/winit#4754, crmne/winit#2), and a first
 # window opens after the headless AppKit loop has already launched (#4770).
 winit = { git = "https://github.com/crmne/winit", rev = "0bed9dc0a7db02590a279fb8bac795fa39ee6948" }
+# Fork only (FORK.md): tray-icon 0.25.1 with the Windows tray menu kept off
+# the taskbar, which an auto-hidden taskbar otherwise covers.
+tray-icon = { git = "https://github.com/1adnansaad/tray-icon", rev = "84edf737a05fdbd290b4e46daec87f0ac3b366c3" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-tokio-crypto-rust"] }
