@@ -501,12 +501,34 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
         search.request_focus();
     }
     let needle = crate::util::search_key(app.new_chat_search.trim());
-    let contacts = contact_choices(app, &needle);
+    // Fork: a typed or pasted number matches contacts by its digits, and one
+    // long enough can be messaged even when it is no contact (Enter does it
+    // too) (FORK.md).
+    let number = crate::util::typed_number(&app.new_chat_search);
+    let contacts = contact_choices(app, number.as_deref().unwrap_or(&needle));
+    // A listed contact with exactly this number already opens its chat, and
+    // ourselves and locked chats stay out, as they do from the list.
+    let number = number.filter(|digits| {
+        let id = format!("{digits}@s.whatsapp.net");
+        digits.len() >= 7
+            && app.me.as_deref() != Some(id.as_str())
+            && !app.chat(&id).is_some_and(|chat| chat.locked)
+            && !contacts.iter().any(|contact| contact.id == id)
+    });
+    if let Some(digits) = &number
+        && search.lost_focus()
+        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+    {
+        super::chats::message_number(app, digits);
+    }
     egui::ScrollArea::vertical()
         .id_salt("new-chat-contacts")
         .max_height((ui.ctx().content_rect().height() - 280.0).clamp(100.0, 420.0))
         .auto_shrink([false, true])
         .show(ui, |ui| {
+            if let Some(digits) = &number {
+                super::chats::number_row(app, ui, digits);
+            }
             // New group and Add contact head the list, then "Message
             // yourself", as on the phone.
             let new_group = crate::i18n::gettext(app.locale, "New group");
@@ -521,7 +543,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
             if offer_self {
                 super::chats::self_row(app, ui);
             }
-            if contacts.is_empty() && !offer_self {
+            if contacts.is_empty() && !offer_self && number.is_none() {
                 theme::text(
                     ui,
                     crate::i18n::gettext(app.locale, "No matching contacts"),

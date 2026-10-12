@@ -728,7 +728,9 @@ Click a message result to jump to it, or a contact to start a chat. Use
 `Alt+↑/↓`, or `Ctrl+Shift+[` and `Ctrl+Shift+]` as in WhatsApp, to switch chats
 without leaving the composer (Command instead of Ctrl on macOS), and
 `Ctrl+1` through `Ctrl+9` to open the chat at that position in the list.
-`Ctrl+0` opens the search bar. Within an open
+`Ctrl+0` opens the search bar. In **New chat** (`Ctrl+N`), type or paste any
+number with its country code, such as `+1 (555) 123-4567`, and click it or
+press Enter: WhatZap checks that it is on WhatsApp and opens the chat. Within an open
 chat, `PgUp`/`PgDn` scroll by about a page, and `Home`/`End` (or `Ctrl+End`)
 jump to the top or the newest message when the input is empty. With text in
 the input, they move the text cursor as in any editor.
