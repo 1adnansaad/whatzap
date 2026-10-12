@@ -443,6 +443,10 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("Ctrl+,", "Settings"),
     ("Ctrl++ / Ctrl+-", "Zoom in / out"),
+    (
+        "F11",
+        "Full screen (point at the top edge for the window buttons)",
+    ),
     ("Ctrl+0", "Search chats and messages"),
     ("? / Ctrl+/", "Keyboard shortcuts (? when not typing)"),
     ("Ctrl+Shift+L", "Lock WhatZap (with an app lock password)"),
