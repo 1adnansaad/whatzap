@@ -427,6 +427,9 @@ pub struct App {
     pub dropping: bool,
     /// A text paste already handled the clipboard before the shortcut release.
     paste_before_release: bool,
+    /// Text pasted into an empty composer that names only files, with those
+    /// files: the composer offers to attach them while it holds that text.
+    pub path_suggestion: Option<(String, Vec<PathBuf>)>,
     /// Open emoji, GIF, or sticker picker tab.
     pub picker: Option<PickerTab>,
     /// Picker anchor at the composer button.
@@ -1027,6 +1030,7 @@ impl App {
             sweep: None,
             dropping: false,
             paste_before_release: false,
+            path_suggestion: None,
             picker: None,
             picker_anchor: None,
             picker_search: String::new(),
@@ -6422,13 +6426,13 @@ impl App {
         ctx: &egui::Context,
         read_clipboard: impl FnOnce() -> Option<ClipboardPaste>,
     ) {
-        let (paste, text, released, focused, command) = ctx.input(|input| {
+        let (paste, pasted, released, focused, command) = ctx.input(|input| {
             (
                 wants_paste(input),
-                input
-                    .events
-                    .iter()
-                    .any(|event| matches!(event, egui::Event::Paste(_))),
+                input.events.iter().find_map(|event| match event {
+                    egui::Event::Paste(text) => Some(text.clone()),
+                    _ => None,
+                }),
                 input.events.iter().any(|event| {
                     matches!(
                         event,
@@ -6443,6 +6447,7 @@ impl App {
                 input.modifiers.command,
             )
         });
+        let text = pasted.is_some();
         let requested = paste && (text || !self.paste_before_release);
         if released || !focused {
             self.paste_before_release = false;
@@ -6454,8 +6459,7 @@ impl App {
         let composing = ctx.memory(|memory| {
             memory.has_focus(egui::Id::new("composer-text")) || memory.focused().is_none()
         });
-        if requested
-            && focused
+        let writable = focused
             && composing
             && self.page == Page::Chats
             && self.dialog.is_none()
@@ -6463,7 +6467,9 @@ impl App {
                 .open_chat
                 .as_deref()
                 .and_then(|id| self.chat(id))
-                .is_some_and(Chat::can_send)
+                .is_some_and(Chat::can_send);
+        if requested
+            && writable
             && let Some(contents) = read_clipboard()
         {
             // A browser can offer both pixels and its source URL, and a file
@@ -6486,6 +6492,14 @@ impl App {
                     rgba,
                 },
             });
+        } else if writable
+            && self.composer.trim().is_empty()
+            && let Some(pasted) = pasted
+            && let Some(paths) = only_copied_paths(&pasted)
+        {
+            // Explorer's "Copy as path" is plain text, pasted as it is; an
+            // empty composer offers to attach what it names instead.
+            self.path_suggestion = Some((pasted, paths));
         }
     }
 
@@ -6688,10 +6702,28 @@ fn clipboard_contents(
 /// Existing files named in clipboard text, one per line, with or without the
 /// quotes Explorer's "Copy as path" puts around each.
 fn copied_paths(text: &str) -> Vec<PathBuf> {
+    text.lines().filter_map(copied_path).collect()
+}
+
+/// The files named by text whose every non-blank line is one, else `None`:
+/// prose stops at its first line instead of looking up every line.
+fn only_copied_paths(text: &str) -> Option<Vec<PathBuf>> {
     text.lines()
-        .map(|line| PathBuf::from(line.trim().trim_matches('"')))
-        .filter(|path| path.is_file())
-        .collect()
+        .filter(|line| !line.trim().is_empty())
+        .map(copied_path)
+        .collect::<Option<Vec<_>>>()
+        .filter(|paths| !paths.is_empty())
+}
+
+fn copied_path(line: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(line.trim().trim_matches('"'));
+    path.is_file().then_some(path)
+}
+
+/// Whether the composer still holds what was pasted, however its line breaks
+/// or surrounding spaces came out.
+pub fn holds_pasted(composer: &str, pasted: &str) -> bool {
+    composer.split_whitespace().eq(pasted.split_whitespace())
 }
 
 /// Files copied to the clipboard by a file manager.
@@ -7614,8 +7646,40 @@ mod tests {
             zip.display(),
             directory.path().display(),
         );
-        assert_eq!(copied_paths(&text), [pdf, zip], "folders and text are skipped");
+        assert_eq!(
+            copied_paths(&text),
+            [pdf, zip],
+            "folders and text are skipped"
+        );
         assert!(copied_paths("").is_empty());
+    }
+
+    #[test]
+    fn a_path_pasted_into_an_empty_composer_offers_its_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let pdf = directory.path().join("a b.pdf");
+        std::fs::write(&pdf, b"%PDF-fixture").unwrap();
+        let quoted = format!("\"{}\"", pdf.display());
+        for (composer, pasted, offered) in [
+            ("", quoted.clone(), true),
+            ("caption", quoted.clone(), false),
+            ("", format!("{quoted}\r\nnot a path"), false),
+            ("", "not a path".to_owned(), false),
+        ] {
+            let (mut app, ctx) = clipboard_app();
+            app.composer = composer.into();
+            let events = vec![egui::Event::Paste(pasted.clone()), paste_release()];
+            clipboard_frame(&mut app, &ctx, events, false);
+            let offer = app.path_suggestion.as_ref();
+            assert_eq!(offer.is_some(), offered, "{pasted:?} after {composer:?}");
+            if offered {
+                assert_eq!(offer.unwrap().1, std::slice::from_ref(&pdf));
+                assert!(app.pending.is_empty(), "nothing is attached unasked");
+                assert!(holds_pasted(&app.composer, &pasted), "the text is pasted");
+            }
+        }
+        assert!(holds_pasted(" a\r\nb ", "a b"));
+        assert!(!holds_pasted("a b c", "a b"));
     }
 
     #[test]

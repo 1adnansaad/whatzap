@@ -107,7 +107,8 @@ Paste a picture or copied files, drop files on the window, or select them with
 the paperclip.
 **+** > **Paste file path** attaches the files whose full paths are on the
 clipboard as text, one per line, such as Windows Explorer's **Copy as path**.
-They stay above the composer until you send them, with the typed text as a
+Pasting such paths into an empty message box pastes them as text and offers
+**Attach** above it; the **×** keeps them as text. Attached files stay above the composer until you send them, with the typed text as a
 caption. To reply with an attachment, start a reply and then attach the file.
 When sending several files, the caption and reply quote belong to the first
 one. Press Escape or click a file's close button to remove it.

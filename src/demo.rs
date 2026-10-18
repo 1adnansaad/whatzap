@@ -2538,6 +2538,15 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.unsent_voice =
                     Some((chat.to_owned(), vec![0.0; crate::voice::RATE as usize * 6]));
             }
+            // A copied path pasted into the empty composer, offered as a file.
+            "paste-path" => {
+                let (photo, _) = sample_files(app);
+                app.open_chat = Some(SAMPLES[0].id.to_owned());
+                let pasted = format!("\"{}\"", photo.display());
+                app.composer = pasted.clone();
+                app.path_suggestion = Some((pasted, vec![photo]));
+                app.focus_composer = true;
+            }
             // Show two simultaneous group typers.
             "typers" => {
                 let group = SAMPLES[1].id;
@@ -4348,6 +4357,7 @@ mod tests {
             "reply",
             "edit",
             "unsent-voice",
+            "paste-path",
             "scrolled",
             "reactions",
             "typers",

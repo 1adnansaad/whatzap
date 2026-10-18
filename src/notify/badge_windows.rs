@@ -342,7 +342,10 @@ mod tests {
             let icon = overlay_rgba(count);
             let pixels = icon.as_chunks::<4>().0;
             assert_eq!(pixels[0], [0; 4]);
-            assert_eq!(pixels[ICON_SIZE / 2 * ICON_SIZE + ICON_SIZE / 2], BADGE_COLOR);
+            assert_eq!(
+                pixels[ICON_SIZE / 2 * ICON_SIZE + ICON_SIZE / 2],
+                BADGE_COLOR
+            );
             assert!(pixels.iter().any(|pixel| (1..255).contains(&pixel[3])));
         }
     }
