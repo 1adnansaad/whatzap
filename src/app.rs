@@ -7818,6 +7818,11 @@ impl App {
                 }
             }
         }
+        // Fork: F11's borderless window is the monitor's size, not the
+        // window's to come back to (FORK.md).
+        if crate::ui::filling_screen(ctx) {
+            return;
+        }
         let mut geometry = self.settings.window_geometry();
         if geometry.remember(ctx) {
             self.settings.set_window_geometry(geometry);
