@@ -289,7 +289,7 @@ fn proxy_error(message: &str) -> std::io::Error {
     std::io::Error::other(message.to_owned())
 }
 
-fn percent_decode(value: &str) -> String {
+pub(crate) fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
