@@ -437,7 +437,9 @@ Synced to: upstream `v0.21.3` (2026-11-18).
   chats those keys open; holding Alt (Option) puts "Alt+↑" and "Alt+↓" on the
   chats beside the open one, as Alt+↑/↓ steps, wrapping round. Any key,
   click or wheel while the modifier is held keeps the hints away until it is
-  let go, so Ctrl+C never flashes them. Not while a dialog, menu, picker or
+  let go, so Ctrl+C never flashes them. The modifier keys' own presses do
+  not count: crmne/egui reports them as keys (`Key::ControlLeft`), and
+  Windows repeats them while held, which kept the hints from ever showing. Not while a dialog, menu, picker or
   recording is up, as the shortcuts themselves are not.
 - **Why:** as Claude Desktop shows its chats' keys while Ctrl is held.
 - **Files:** `src/ui/keys.rs` (`ModifierHint`, `track_modifier_hold`, run

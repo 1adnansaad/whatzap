@@ -1170,8 +1170,22 @@ fn track_modifier_hold(ctx: &egui::Context) {
         let busy = input.events.iter().any(|event| {
             matches!(
                 event,
-                egui::Event::Key { .. }
-                    | egui::Event::Text(_)
+                // crmne/egui reports the modifier's own press as a key, and
+                // Windows repeats it while held: that is not another key.
+                egui::Event::Key { key, .. } if !matches!(
+                    key,
+                    Key::ShiftLeft
+                        | Key::ShiftRight
+                        | Key::ControlLeft
+                        | Key::ControlRight
+                        | Key::AltLeft
+                        | Key::AltRight
+                        | Key::SuperLeft
+                        | Key::SuperRight
+                )
+            ) || matches!(
+                event,
+                egui::Event::Text(_)
                     | egui::Event::Copy
                     | egui::Event::Cut
                     | egui::Event::Paste(_)
@@ -1250,9 +1264,23 @@ mod tests {
             output.textures_delta.clear();
             modifier_hint(&ctx)
         };
-        assert_eq!(frame(0.0, Modifiers::COMMAND, vec![]), None, "not at once");
+        // Ctrl's own key, as crmne/egui reports it, pressed and then
+        // repeated while held, as Windows does.
+        let ctrl = |repeat| egui::Event::Key {
+            key: Key::ControlLeft,
+            physical_key: Some(Key::ControlLeft),
+            pressed: true,
+            repeat,
+            modifiers: Modifiers::COMMAND,
+        };
         assert_eq!(
-            frame(0.5, Modifiers::COMMAND, vec![]),
+            frame(0.0, Modifiers::COMMAND, vec![ctrl(false)]),
+            None,
+            "not at once"
+        );
+        assert_eq!(frame(0.3, Modifiers::COMMAND, vec![ctrl(true)]), None);
+        assert_eq!(
+            frame(0.5, Modifiers::COMMAND, vec![ctrl(true)]),
             Some(ModifierHint::Numbers)
         );
         assert_eq!(
