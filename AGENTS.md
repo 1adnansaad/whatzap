@@ -926,6 +926,10 @@ result, such as the definition of done's check list and `--demo-shot`.
 - Finish by handing the user the next steps: the remaining commands from the
   definition of done, and what to open in the app and look for. Then wait for
   their report.
+- Commit after every iteration. Once `cargo check` passes, commit that round's
+  work on `main` (one topic per commit, with its FORK.md entry in the same
+  commit) and push it to `origin` before handing over. A fix for what the user
+  reports back is a new commit, never an amend.
 - This repository is the user's own. Push to `origin` yourself when work is
   meant to go there, and never tell the user to push. Never push to
   `upstream` (crmne/zapfast), open pull requests there, or suggest offering a
