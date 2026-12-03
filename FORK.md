@@ -1,7 +1,7 @@
 # Fork ledger
 
 This checkout is a personal fork of [crmne/zapfast](https://github.com/crmne/zapfast).
-Remotes: `upstream` is crmne/zapfast, `origin` is 1adnansaad/zapfast.
+Remotes: `upstream` is crmne/zapfast, `origin` is 1adnansaad/whatzap.
 
 Every way this fork differs from upstream is listed below, with why, so an
 upstream release can be taken without losing anything. The fork's commits
