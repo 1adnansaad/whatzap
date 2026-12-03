@@ -13549,7 +13549,11 @@ fn written_path(written: &str) -> Option<PathBuf> {
         let mut plain = String::with_capacity(path.len());
         let mut chars = path.chars();
         while let Some(c) = chars.next() {
-            plain.push(if c == '\\' { chars.next().unwrap_or(c) } else { c });
+            plain.push(if c == '\\' {
+                chars.next().unwrap_or(c)
+            } else {
+                c
+            });
         }
         path = plain;
     }
@@ -13568,9 +13572,12 @@ fn expand_variables(text: &str) -> String {
         let body = &sign[1..];
         // The name, and how much of `sign` it takes with its marks.
         let (name, taken) = if sign.starts_with('%') {
-            body.find('%').map_or(("", 1), |end| (&body[..end], end + 2))
+            body.find('%')
+                .map_or(("", 1), |end| (&body[..end], end + 2))
         } else if let Some(braced) = body.strip_prefix('{') {
-            braced.find('}').map_or(("", 1), |end| (&braced[..end], end + 3))
+            braced
+                .find('}')
+                .map_or(("", 1), |end| (&braced[..end], end + 3))
         } else {
             let bare = match body.get(..4) {
                 Some(prefix) if prefix.eq_ignore_ascii_case("env:") => &body[4..],
@@ -13611,13 +13618,8 @@ pub(crate) fn paths_in(text: &str) -> Vec<(std::ops::Range<usize>, PathBuf)> {
     // the worker instead if that bites.
     const LONGEST: usize = 12;
     const TRAILING: [char; 7] = ['.', ',', ';', ':', '!', '?', ')'];
-    const QUOTES: [(char, char); 5] = [
-        ('"', '"'),
-        ('\'', '\''),
-        ('`', '`'),
-        ('“', '”'),
-        ('‘', '’'),
-    ];
+    const QUOTES: [(char, char); 5] =
+        [('"', '"'), ('\'', '\''), ('`', '`'), ('“', '”'), ('‘', '’')];
     let file = |candidate: &str| {
         written_path(candidate).filter(|path| path.is_absolute() && path.is_file())
     };
@@ -18819,9 +18821,8 @@ mod tests {
 
     #[test]
     fn written_paths_are_read_as_the_system_would() {
-        let read = |written: &str| {
-            written_path(written).map(|path| path.to_string_lossy().into_owned())
-        };
+        let read =
+            |written: &str| written_path(written).map(|path| path.to_string_lossy().into_owned());
         if cfg!(windows) {
             assert_eq!(
                 read("file:///C:/My%20Files/a.pdf").as_deref(),
