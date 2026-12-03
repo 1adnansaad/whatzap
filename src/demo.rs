@@ -7763,6 +7763,34 @@ mod tests {
         );
     }
 
+    /// Fork (FORK.md): Tab in the message field attaches the files its text
+    /// names, as the strip's Attach does, leaving the rest as the caption and
+    /// the field focused; with nothing offered, Tab moves focus as before.
+    #[test]
+    fn tab_attaches_what_the_path_strip_offers() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("paste-path"));
+        render(&mut app, &ctx);
+        let field = egui::Id::new("composer-text");
+        assert!(ctx.memory(|memory| memory.has_focus(field)));
+        assert!(app.pending.is_empty());
+        press_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE);
+        assert_eq!(app.pending.len(), 1, "the named photo is staged");
+        assert_eq!(app.composer, "Here it is:", "the rest is the caption");
+        assert!(
+            ctx.memory(|memory| memory.has_focus(field)),
+            "the field keeps focus"
+        );
+        press_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE);
+        assert_eq!(app.pending.len(), 1, "nothing more to attach");
+        assert!(
+            !ctx.memory(|memory| memory.has_focus(field)),
+            "Tab moves on again"
+        );
+    }
+
     /// Alt+Down is keyboard navigation even straight after launch, before
     /// any Tab: into a chat without a message field it lands on the chat's
     /// message list, not on nothing.

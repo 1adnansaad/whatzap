@@ -60,7 +60,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     keys::handle(app, ctx);
     history_buttons(app, ctx);
-    let main_navigation = app.is_linked()
+    // Fork (FORK.md): Tab attaches what the composer's path strip offers.
+    let tab_attaches = conversation::tab_attaches_paths(ctx);
+    let main_navigation = !tab_attaches
+        && app.is_linked()
         && app.chat_view()
         && app.dialog.is_none()
         && !app.show_update
