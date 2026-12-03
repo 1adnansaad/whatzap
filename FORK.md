@@ -302,24 +302,35 @@ Synced to: upstream `v0.21.3` (2026-11-18).
   toast. Whenever the message box's text names a file by its full path, typed
   or pasted (Explorer's "Copy as path", quoted or not, alone or among other
   words), a strip above the box offers "Attach file.pdf?" (or "Attach N
-  files?"), as the link preview offers a link's card: Attach stages the files
-  and takes their paths out of the text, which stays as the caption; × keeps
-  them as text until the box is emptied or the chat changes.
+  files?"), as the link preview offers a link's card: Attach, or Tab while
+  the box has focus, stages the files and takes their paths out of the text,
+  which stays as the caption; × keeps them as text until the box is emptied
+  or the chat changes. Paths are read however a system writes them
+  (`written_path`): `\` or `/`, double, single, back or curly quotes,
+  `file:///` links (percent-decoded), `~`, `%VAR%`, `$VAR`, `${VAR}` and
+  `$env:VAR`, `\\?\` long paths, Git Bash's, Cygwin's and WSL's `/c/…` on
+  Windows, and a shell's `\ ` escapes elsewhere.
 - **Why:** attach a file whose path I already copied or typed without browsing
   to it.
 - **Files:** `src/model.rs` (`Action::AttachCopiedPaths`),
   `src/ui/conversation.rs` (`composer_tools_menu`, `path_suggestion_strip` and
   its `PathScan`, kept in egui's memory and redone only when the text
-  changes), `src/app.rs` (the action, `paths_in`, `without_paths` and their
-  tests), `src/demo.rs` (`paste-path`, and upstream's
+  changes, and `tab_attaches_paths`), `src/ui/mod.rs` (Tab leaves the main
+  view's Tab order while the strip offers), `src/ui/keys.rs` (`SHORTCUTS`
+  row), `src/app.rs` (the action, `paths_in`, `written_path`,
+  `expand_variables`, `without_paths` and their tests), `src/proxy.rs`
+  (`percent_decode` made `pub(crate)`), `src/demo.rs` (`paste-path`,
+  `tab_attaches_what_the_path_strip_offers`, and upstream's
   `the_plus_menu_sends_files_or_creates_a_poll_and_closes`, which clicks rows
   by position and now knows the fifth), `docs/_guide/using-zapfast.md`.
   Upstream's paste handling (`take_clipboard_paste`) is untouched.
 - **Cost:** English-only labels. Folders and network paths (`\\server`) are
   skipped. An unquoted path is found among other words only from a word that
-  starts it (a drive letter, or `/`), up to 12 words long. The lookups run on
-  the interface thread when the text changes, so a mapped drive that has gone
-  away can stall a keystroke.
+  starts it (a drive letter, `/`, `\`, `~`, `%`, `$` or `file:`), up to 12
+  words long. While the strip shows, Tab in the box attaches instead of
+  moving focus (× first, to Tab away). The lookups run on the interface
+  thread when the text changes, so a mapped drive that has gone away can
+  stall a keystroke.
 
 ### F11 full screen
 

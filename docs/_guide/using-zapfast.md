@@ -288,9 +288,15 @@ video is open.
 **+** > **Paste file path** attaches the files whose full paths are on the
 clipboard as text, one per line, such as Windows Explorer's **Copy as path**.
 When the message names a file by its full path, typed or pasted, quoted or
-among other words, a strip above it offers **Attach**: the file is attached and
-its path taken out of the text, which stays as the caption. The **×** keeps the
-path as text. Network paths (`\\server\share`) are not looked up.
+among other words, a strip above it offers **Attach** (or press Tab): the file
+is attached and its path taken out of the text, which stays as the caption. The
+**×** keeps the path as text. A path can be written as any system writes one:
+`C:\Users\me\a.pdf` or `C:/Users/me/a.pdf`, in double, single, back or curly
+quotes, a `file:///` link, `~/a.pdf`, with a variable such as
+`%USERPROFILE%\a.pdf`, `$HOME/a.pdf` or `$env:USERPROFILE\a.pdf`, a
+`\\?\C:\…` long path, Git Bash's `/c/Users/…` (and Cygwin's and WSL's) on
+Windows, and a shell's `a\ b.pdf` elsewhere. Folders and network paths
+(`\\server\share`) are not attached.
 Staged files open a review area below the chat header. The selected photo
 is shown large and fitted whole; other files show their name and size. A
 picture with a side past the largest texture the graphics card takes (4096

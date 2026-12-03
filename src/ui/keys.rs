@@ -1194,6 +1194,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Shift+4", "Communities"),
     ("↑", "Edit the previous message (when the input is empty)"),
     ("Enter", "Send (Shift+Enter for a new line)"),
+    ("Tab", "Attach the files a pasted or typed path names"),
     (
         "Escape",
         "Dismiss the current action, close the chat, or return from search, Calls, Starred or Archived",

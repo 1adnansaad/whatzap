@@ -13492,22 +13492,143 @@ fn clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
+/// Fork (FORK.md): the path `written` names, however it was written, before
+/// any lookup: a `file://` link (percent-decoded), a `\\?\` long path, `~`,
+/// environment variables (`%NAME%`, `$NAME`, `${NAME}`, PowerShell's
+/// `$env:NAME`), and on Windows the `/c/…`, `/cygdrive/c/…` and `/mnt/c/…`
+/// of Git Bash, Cygwin and WSL; elsewhere a shell's backslash escapes
+/// (`a\ b.pdf`). None for a network path, whose lookup can hold the window.
+fn written_path(written: &str) -> Option<PathBuf> {
+    let written = written.trim();
+    let mut path = match written.get(..5) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("file:") => {
+            // file:///C:/x and file:///home/x; file://localhost/x is this
+            // computer's too, file://server/x another's.
+            let link = &written[5..];
+            let link = link
+                .strip_prefix("//localhost")
+                .or_else(|| link.strip_prefix("//"))
+                .unwrap_or(link);
+            if !link.starts_with('/') {
+                return None;
+            }
+            crate::proxy::percent_decode(link)
+        }
+        _ => expand_variables(written),
+    };
+    if path == "~" || path.starts_with("~/") || path.starts_with("~\\") {
+        let home = directories::BaseDirs::new()?;
+        path = format!("{}{}", home.home_dir().to_string_lossy(), &path[1..]);
+    }
+    if let Some(local) = path.strip_prefix(r"\\?\") {
+        // `\\?\UNC\server\…` is left relative, so it is never looked up.
+        path = local.to_owned();
+    }
+    if path.starts_with(r"\\") || path.starts_with("//") {
+        return None;
+    }
+    if cfg!(windows) {
+        // A file:// link leaves `/C:/x`.
+        if let [b'/', drive, b':', ..] = path.as_bytes()
+            && drive.is_ascii_alphabetic()
+        {
+            path.remove(0);
+        }
+        for mount in ["/mnt/", "/cygdrive/", "/"] {
+            let Some(rest) = path.strip_prefix(mount) else {
+                continue;
+            };
+            if let [drive, b'/' | b'\\', ..] = rest.as_bytes()
+                && drive.is_ascii_alphabetic()
+            {
+                path = format!("{}:{}", rest[..1].to_ascii_uppercase(), &rest[1..]);
+                break;
+            }
+        }
+    } else if path.contains('\\') {
+        let mut plain = String::with_capacity(path.len());
+        let mut chars = path.chars();
+        while let Some(c) = chars.next() {
+            plain.push(if c == '\\' { chars.next().unwrap_or(c) } else { c });
+        }
+        path = plain;
+    }
+    Some(PathBuf::from(path))
+}
+
+/// `text` with each environment variable it names (`%NAME%`, `$NAME`,
+/// `${NAME}`, `$env:NAME`) replaced by its value; one that is not set stays
+/// as written.
+fn expand_variables(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(['%', '$']) {
+        out.push_str(&rest[..at]);
+        let sign = &rest[at..];
+        let body = &sign[1..];
+        // The name, and how much of `sign` it takes with its marks.
+        let (name, taken) = if sign.starts_with('%') {
+            body.find('%').map_or(("", 1), |end| (&body[..end], end + 2))
+        } else if let Some(braced) = body.strip_prefix('{') {
+            braced.find('}').map_or(("", 1), |end| (&braced[..end], end + 3))
+        } else {
+            let bare = match body.get(..4) {
+                Some(prefix) if prefix.eq_ignore_ascii_case("env:") => &body[4..],
+                _ => body,
+            };
+            let end = bare
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(bare.len());
+            (&bare[..end], sign.len() - bare.len() + end)
+        };
+        let value = (!name.is_empty() && !name.contains(['=', '\0']))
+            .then(|| std::env::var_os(name))
+            .flatten();
+        match value {
+            Some(value) => {
+                out.push_str(&value.to_string_lossy());
+                rest = &sign[taken..];
+            }
+            None => {
+                out.push_str(&sign[..1]);
+                rest = body;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Fork (FORK.md): existing files that `text` names, each with the part of
-/// the text naming it, in order: a quoted path (Explorer's "Copy as path"),
-/// or an absolute one among other words, taking the longest run of words on
-/// its line that names a file, so spaces in a name need no quotes. Folders
-/// are skipped, and so are network paths, whose lookup can hold the window.
+/// the text naming it, in order: a quoted path (Explorer's "Copy as path",
+/// or in single, back or curly quotes), or one among other words, taking
+/// the longest run of words on its line that names a file, so spaces in a
+/// name need no quotes. Paths are read as [`written_path`] reads them.
+/// Folders are skipped, and so are network paths.
 pub(crate) fn paths_in(text: &str) -> Vec<(std::ops::Range<usize>, PathBuf)> {
     // ponytail: looks files up on the interface thread whenever the text
     // changes; a mapped drive that has gone away can stall a keystroke. Ask
     // the worker instead if that bites.
     const LONGEST: usize = 12;
     const TRAILING: [char; 7] = ['.', ',', ';', ':', '!', '?', ')'];
+    const QUOTES: [(char, char); 5] = [
+        ('"', '"'),
+        ('\'', '\''),
+        ('`', '`'),
+        ('“', '”'),
+        ('‘', '’'),
+    ];
     let file = |candidate: &str| {
-        let candidate = candidate.trim();
-        let network = candidate.starts_with(r"\\") || candidate.starts_with("//");
-        let path = PathBuf::from(candidate);
-        (!network && path.is_absolute() && path.is_file()).then_some(path)
+        written_path(candidate).filter(|path| path.is_absolute() && path.is_file())
+    };
+    // Where an unquoted path can start: a drive (`C:\` or `C:/`), a root, a
+    // home, a variable, or a file:// link.
+    let starts_path = |word: &str| {
+        word.starts_with(['/', '\\', '~', '%', '$'])
+            || word
+                .get(..5)
+                .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
+            || matches!(word.as_bytes(), [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic())
     };
     let mut found = Vec::new();
     let mut offset = 0;
@@ -13522,16 +13643,24 @@ pub(crate) fn paths_in(text: &str) -> Vec<(std::ops::Range<usize>, PathBuf)> {
         let mut i = 0;
         while i < words.len() {
             let start = words[i].0;
-            let named = if line[start..].starts_with('"') {
-                // Up to the quote's close, in this word or a later one.
+            let word = &line[start..words[i].1];
+            let named = if let Some(&(open, close)) =
+                QUOTES.iter().find(|(open, _)| word.starts_with(*open))
+            {
+                // Up to the quote's close, in this word or a later one, but
+                // not the opening quote itself.
+                let inner = start + open.len_utf8();
                 let closing = |j: usize| line[words[j].0..words[j].1].trim_end_matches(TRAILING);
                 (i..words.len())
-                    .find(|&j| closing(j).ends_with('"') && (j > i || closing(j).len() > 1))
+                    .find(|&j| {
+                        closing(j).ends_with(close)
+                            && words[j].0 + closing(j).len() - close.len_utf8() >= inner
+                    })
                     .and_then(|j| {
                         let end = words[j].0 + closing(j).len();
-                        file(&line[start + 1..end - 1]).map(|path| (j, end, path))
+                        file(&line[inner..end - close.len_utf8()]).map(|path| (j, end, path))
                     })
-            } else if std::path::Path::new(&line[start..words[i].1]).is_absolute() {
+            } else if starts_path(word) {
                 (i..words.len().min(i + LONGEST)).rev().find_map(|j| {
                     let span = &line[start..words[j].1];
                     // Without the punctuation first: Windows drops a name's
@@ -18643,6 +18772,100 @@ mod tests {
             "no network lookups"
         );
         assert!(named("").is_empty());
+    }
+
+    /// The same file is found however its path is written, and the part of
+    /// the text naming it is exactly what was written.
+    #[test]
+    fn paths_in_reads_each_way_of_writing_a_path() {
+        let directory = tempfile::tempdir().unwrap();
+        let pdf = directory.path().join("a b.pdf");
+        std::fs::write(&pdf, b"%PDF-fixture").unwrap();
+        let native = pdf.display().to_string();
+        let slashed = native.replace('\\', "/");
+        let rooted = if slashed.starts_with('/') {
+            slashed.clone()
+        } else {
+            format!("/{slashed}")
+        };
+        let mut ways = vec![
+            format!("'{native}'"),
+            format!("`{native}`"),
+            format!("“{native}”"),
+            slashed.clone(),
+            format!("file://{}", rooted.replace(' ', "%20")),
+            format!("FILE://localhost{}", rooted.replace(' ', "%20")),
+        ];
+        if cfg!(windows) {
+            ways.push(format!(r"\\?\{native}"));
+            // Git Bash's /c/Users/…
+            ways.push(format!("/{}{}", slashed[..1].to_lowercase(), &slashed[2..]));
+        } else {
+            ways.push(native.replace(' ', r"\ "));
+        }
+        if let Some(home) = directories::BaseDirs::new()
+            && let Ok(inside) = pdf.strip_prefix(home.home_dir())
+        {
+            ways.push(format!("~/{}", inside.display()));
+        }
+        for written in ways {
+            let text = format!("see {written}, please");
+            let found = paths_in(&text);
+            assert_eq!(found.len(), 1, "{text}");
+            assert_eq!(found[0].1, pdf, "{text}");
+            assert_eq!(&text[found[0].0.clone()], written, "{text}");
+        }
+    }
+
+    #[test]
+    fn written_paths_are_read_as_the_system_would() {
+        let read = |written: &str| {
+            written_path(written).map(|path| path.to_string_lossy().into_owned())
+        };
+        if cfg!(windows) {
+            assert_eq!(
+                read("file:///C:/My%20Files/a.pdf").as_deref(),
+                Some("C:/My Files/a.pdf")
+            );
+            assert_eq!(read("/c/Users/a.pdf").as_deref(), Some("C:/Users/a.pdf"));
+            assert_eq!(read("/cygdrive/d/a.pdf").as_deref(), Some("D:/a.pdf"));
+            assert_eq!(read("/mnt/e/a.pdf").as_deref(), Some("E:/a.pdf"));
+            assert_eq!(read(r"\\?\C:\a.pdf").as_deref(), Some(r"C:\a.pdf"));
+        } else {
+            assert_eq!(
+                read(r"/home/me/a\ b\(1\).pdf").as_deref(),
+                Some("/home/me/a b(1).pdf"),
+                "a shell's escapes"
+            );
+            assert_eq!(read("/c/Users/a.pdf").as_deref(), Some("/c/Users/a.pdf"));
+        }
+        assert_eq!(
+            read("file://localhost/home/a.pdf").as_deref(),
+            Some("/home/a.pdf")
+        );
+        for network in [
+            "file://server/share/a.pdf",
+            r"\\server\share\a.pdf",
+            "//server/share/a.pdf",
+        ] {
+            assert_eq!(read(network), None, "{network}");
+        }
+        // Cargo sets this for the tests it runs.
+        if let Ok(value) = std::env::var("CARGO_MANIFEST_DIR") {
+            for written in [
+                "%CARGO_MANIFEST_DIR%/a.pdf",
+                "$CARGO_MANIFEST_DIR/a.pdf",
+                "${CARGO_MANIFEST_DIR}/a.pdf",
+                "$env:CARGO_MANIFEST_DIR/a.pdf",
+            ] {
+                assert_eq!(read(written), Some(format!("{value}/a.pdf")), "{written}");
+            }
+        }
+        assert_eq!(
+            read("%ZAPFAST_UNSET_FIXTURE%/$5 off").as_deref(),
+            Some("%ZAPFAST_UNSET_FIXTURE%/$5 off"),
+            "what is not set stays as written"
+        );
     }
 
     #[test]

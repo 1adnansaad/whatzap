@@ -2619,11 +2619,38 @@ struct PathScan {
     kept: Vec<PathBuf>,
 }
 
+/// Fork (FORK.md): set by the path strip while it offers files to a focused
+/// composer, so that Tab attaches them instead of moving focus on.
+fn path_offer_id() -> egui::Id {
+    egui::Id::new("composer-paths-offered")
+}
+
+/// Whether this frame's Tab is for the path strip, as last frame drew it:
+/// then the main view's Tab order must leave the key alone. Clears the
+/// strip's mark, which it sets again while it still offers.
+pub(crate) fn tab_attaches_paths(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|data| data.remove_temp::<bool>(path_offer_id()))
+        .unwrap_or(false)
+        && ctx.input(|input| {
+            input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        key: Key::Tab,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if *modifiers == Modifiers::NONE
+                )
+            })
+        })
+}
+
 /// Offers to attach the files the composer's text names by their full paths
 /// (Explorer's "Copy as path", or typed), as the link preview offers a link's
-/// card: Attach stages them and takes their paths out of the text, which
-/// stays as the caption; × keeps them as text. The text is scanned only when
-/// it changes.
+/// card: Attach (or Tab) stages them and takes their paths out of the text,
+/// which stays as the caption; × keeps them as text. The text is scanned only
+/// when it changes.
 fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
     let id = egui::Id::new("composer-paths");
     let mut scan: PathScan = ui.ctx().data(|data| data.get_temp(id)).unwrap_or_default();
@@ -2648,6 +2675,20 @@ fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let palette = app.palette;
+    let focused = ui.memory(|memory| memory.has_focus(composer_id()));
+    if focused {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(path_offer_id(), true));
+    }
+    // Tab attaches, as it picks an emoji or a mention, whose lists come first.
+    let tab = focused
+        && app.emoji_start.is_none()
+        && app.mention_start.is_none()
+        && take_plain_key(ui, Key::Tab);
+    if tab {
+        // egui has already chosen to move focus on; the composer keeps it.
+        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
     let label = match offered.as_slice() {
         [(_, path)] => format!(
             "Attach {}?",
@@ -2680,7 +2721,10 @@ fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
                     scan.kept
                         .extend(offered.iter().map(|(_, path)| path.clone()));
                 }
-                if theme::soft_button(ui, &palette, Some(Icon::Paperclip), "Attach", true).clicked()
+                if theme::soft_button(ui, &palette, Some(Icon::Paperclip), "Attach", true)
+                    .on_hover_text("Attach (Tab)")
+                    .clicked()
+                    || tab
                 {
                     // The paths only named the files; the rest is the caption.
                     let ranges: Vec<_> = offered.iter().map(|(range, _)| range.clone()).collect();
