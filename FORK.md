@@ -151,7 +151,9 @@ Synced to: upstream `v0.21.3` (2026-11-18).
   fork)": agents write the code and its tests and run only `cargo check`
   (with `--all-features` when feature-gated code changed). The user runs
   fmt, clippy, tests and doc, and anything that means running the app and
-  watching it (including `--demo-shot`); agents hand over those steps.
+  watching it (including `--demo-shot`); agents hand over those steps. Each
+  iteration that passes `cargo check` is committed and pushed before the
+  hand-over, and fixes come as new commits.
 - **Why:** the user checks how things look and feel, and runs the slow
   checks; agents check that the code compiles.
 - **Files:** `AGENTS.md` (appended section only).
