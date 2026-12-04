@@ -1369,7 +1369,7 @@ pub enum ModifierHint {
 const HINT_DELAY: f64 = 0.4;
 
 fn modifier_hold_id() -> egui::Id {
-    egui::Id::new("modifier-hold")
+    egui::Id::unique("modifier-hold")
 }
 
 /// Follows Ctrl or Alt held by itself in a focused window: which, since

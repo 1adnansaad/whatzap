@@ -12,7 +12,8 @@ says what each one is for.
 change that makes the fork differ from upstream, and when a sync drops or
 reworks one.
 
-Synced to: upstream `v0.21.3` (2026-11-18).
+Synced to: upstream `main` at `c50a0d5` (`v0.21.3` and 92 unreleased
+commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
 
 ## Changes
 
@@ -263,17 +264,6 @@ Synced to: upstream `v0.21.3` (2026-11-18).
   down one after the other, so the bar steps back a little when the sound
   starts. A download cannot be cancelled.
 
-### Long text in one-line fields scrolls sideways
-
-- **What:** `bidi::layout_field` laid single-line fields out wrapped at the
-  field's width, so a long search (any picker tab, the chat search, poll
-  answers, names) broke onto a second line. It now lays them out on one row,
-  and egui's single-line `TextEdit` scrolls the text to keep the cursor in
-  view.
-- **Why:** reported on the yt-dlp tab's search; upstream has the same code.
-- **Files:** `src/bidi.rs` (one line, doc, test).
-- **Cost:** none known; worth offering upstream.
-
 ### Red dot on the Windows taskbar button
 
 - **What:** the unread overlay on the taskbar button is a solid red dot,
@@ -283,7 +273,8 @@ Synced to: upstream `v0.21.3` (2026-11-18).
   scales the overlay for the display.
 - **Files:** since 0.20 upstream draws the overlay in fastframe-dock, so
   `src/notify/badge_windows.rs` is a copy of fastframe-dock v0.14.1's Windows
-  `Taskbar` (still identical in v0.17.1, which 0.21.3 uses) (same API, its
+  `Taskbar` (still identical in v0.17.1, which 0.21.3 uses, and at
+  `eef4014`, the fastframe 0.18 pin of the 2026-12-04 sync) (same API, its
   retry schedule and recreated-button hook) with the dot's `overlay_rgba`, and
   its tests. `src/notify.rs` exports it in place of `fastframe_dock::Taskbar`;
   `Cargo.toml` adds the `Win32_Graphics_Gdi` and `Win32_UI_Shell` features to
@@ -361,7 +352,7 @@ Synced to: upstream `v0.21.3` (2026-11-18).
 
 ### Tray menu kept off the taskbar (patched tray-icon)
 
-- **What:** `[patch.crates-io]` swaps tray-icon 0.25.1 (used through
+- **What:** `[patch.crates-io]` swaps tray-icon 0.27.0 (used through
   fastframe-tray, and directly for the macOS menu bar) for a copy whose
   Windows `show_tray_menu` calls `TrackPopupMenuEx` and excludes the
   rectangle of the taskbar (or overflow flyout) under the click. The menu
@@ -370,15 +361,18 @@ Synced to: upstream `v0.21.3` (2026-11-18).
 - **Why:** with the taskbar set to auto-hide, the taskbar that pops up for
   the click stays above the menu and covered its bottom.
 - **Files:** `Cargo.toml` (the patch line), `Cargo.lock`; the change itself
-  is one commit (84edf73) on branch `menu-above-taskbar` of
+  is one commit (0b144da) on branch `menu-above-taskbar-0.27` of
   [1adnansaad/tray-icon](https://github.com/1adnansaad/tray-icon), made from
-  upstream's tag `tray-icon-v0.25.1` (local clone: `D:\dev\tray-icon`).
+  upstream's tag `tray-icon-v0.27.0` (local clone: `D:\dev\tray-icon`). The
+  0.25.1 version (84edf73, branch `menu-above-taskbar`) stays for older
+  builds.
 - **Cost:** goes against AGENTS.md's "do not patch upstream crates" rule,
   and its rule that patches point only at the maintainer's repositories, by
   choice. Keep that branch on GitHub: builds fetch the pinned rev. A fastframe
-  or tray-icon bump past 0.25 makes the patch stop applying (Cargo warns
-  "patch was not used"): rebase the commit onto the new tag or drop it once
-  tray-icon fixes this. Worth offering upstream (tauri-apps/tray-icon).
+  or tray-icon bump past 0.27 makes the patch stop applying (Cargo warns
+  "patch was not used"): cherry-pick the commit onto the new tag in a new
+  branch, as the 2026-12-04 sync did, or drop it once tray-icon fixes this
+  (0.27.0's `show_tray_menu` still uses `TrackPopupMenu`).
 
 ### Message any number from New chat
 
@@ -417,29 +411,6 @@ Synced to: upstream `v0.21.3` (2026-11-18).
   badge drawing in `src/util.rs` (`tray_icons`, `badged`) is left in place,
   unused, so syncs do not conflict there.
 - **Cost:** none known.
-
-### Caret after Bengali clusters
-
-- **What:** typing Bengali (Avro or any Unicode Bangla input), the caret
-  stands after the last letter typed. A shaped cluster can draw more glyphs
-  than it has characters: the split vowels ো and ৌ draw in two pieces around
-  their consonant, so কো is two characters and three glyphs, and egui
-  counts one glyph per character, so every caret after it sat one glyph too
-  far left. `bidi::settle_clusters`, run after the bidi pass in every layout
-  of `src/bidi.rs`, turns such a left-to-right cluster into one glyph
-  spanning all it draws, for its first character, and zero-width ones at its
-  right edge for the rest. Only the glyph list changes, not the drawing.
-- **Why:** reported typing with Avro.
-- **Files:** `src/bidi.rs` (`settle_clusters`, its three calls and two
-  tests: one builds the extra glyph by hand, one shapes real Bengali when a
-  font for it is installed, Nirmala UI or Vrinda on Windows, or set
-  `ZAPFAST_TEST_BENGALI_FONT`).
-- **Cost:** a caret inside a Bengali cluster (between a consonant and its
-  vowel sign) shows at the cluster's right edge. Text fields that do not use
-  `src/bidi.rs` (egui's default layout, in a few dialogs) keep the old
-  behaviour. The real fix belongs in crmne/egui's shaping
-  (`emit_continuation_glyphs` handles only fewer glyphs than characters);
-  worth offering there.
 
 ### Key hints while Ctrl or Alt is held
 
@@ -500,3 +471,13 @@ Synced to: upstream `v0.21.3` (2026-11-18).
 - **Ctrl+1 to Ctrl+9 open the nth chat.** Written here first; upstream
   shipped the same in #345 (b8c8aa5), so ours was discarded before it was
   committed.
+- **Long text in one-line fields scrolls sideways.** The fork laid
+  `bidi::layout_field` out on one row so a long search did not wrap; upstream
+  did the same in #1224 (2a4a562, after 0.21.3), dropping the wrap width
+  from its signature, so ours went at the 2026-12-04 sync.
+- **Caret after Bengali clusters.** The fork's `bidi::settle_clusters`
+  merged a cluster drawn in more glyphs than characters (Bengali ো and ৌ)
+  so the caret stayed after what was typed. Upstream fixed it in crmne/egui's
+  shaping itself (5e689b1, egui fork a22fbd8, after 0.21.3), which keeps one
+  glyph per character, for Arabic, Tamil and Malayalam too, so ours went at
+  the 2026-12-04 sync.

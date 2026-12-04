@@ -29,13 +29,13 @@ fn icon(site: VideoSite) -> Icon {
 
 /// Where a site's tab was drawn, so tests can click it.
 pub fn site_tab_id(site: VideoSite) -> egui::Id {
-    egui::Id::new(("ytdlp-site-tab", site))
+    egui::Id::unique(("ytdlp-site-tab", site))
 }
 
 /// Where the first card's Download and Send were drawn, so tests can click
 /// them.
 pub fn first_buttons_id() -> egui::Id {
-    egui::Id::new("ytdlp-first-buttons")
+    egui::Id::unique("ytdlp-first-buttons")
 }
 
 pub(super) fn tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
@@ -51,7 +51,7 @@ pub(super) fn tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         missing => return offer_ytdlp(app, ui, palette, missing),
     }
     let site = app.ytdlp.site;
-    let submit = ui.memory(|memory| memory.has_focus(egui::Id::new(SEARCH_ID)))
+    let submit = ui.memory(|memory| memory.has_focus(egui::Id::unique(SEARCH_ID)))
         && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter));
     let mut query = app.picker_search.clone();
     search_box(ui, palette, SEARCH_ID, &mut query, site.hint());
@@ -212,7 +212,7 @@ fn results(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
                     for (column, video) in pair.iter().enumerate() {
                         let size = vec2(width, picture.y + TITLE + BUTTONS);
                         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                        let id = egui::Id::new(("ytdlp-card", row, column));
+                        let id = egui::Id::unique(("ytdlp-card", row, column));
                         let fetch = app.ytdlp.fetches.get(&video.url);
                         let first = row == 0 && column == 0;
                         if let Some(action) = card(ui, palette, id, video, fetch, rect, first) {
@@ -326,7 +326,7 @@ fn button(
     let response = ui.interact(rect, id, Sense::click());
     theme::reveal_focus(&response);
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)
     });
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     let fill = if response.hovered() {

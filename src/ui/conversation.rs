@@ -2622,7 +2622,7 @@ struct PathScan {
 /// Fork (FORK.md): set by the path strip while it offers files to a focused
 /// composer, so that Tab attaches them instead of moving focus on.
 fn path_offer_id() -> egui::Id {
-    egui::Id::new("composer-paths-offered")
+    egui::Id::unique("composer-paths-offered")
 }
 
 /// Whether this frame's Tab is for the path strip, as last frame drew it:
@@ -2652,7 +2652,7 @@ pub(crate) fn tab_attaches_paths(ctx: &egui::Context) -> bool {
 /// which stays as the caption; × keeps them as text. The text is scanned only
 /// when it changes.
 fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
-    let id = egui::Id::new("composer-paths");
+    let id = egui::Id::unique("composer-paths");
     let mut scan: PathScan = ui.ctx().data(|data| data.get_temp(id)).unwrap_or_default();
     if scan.chat != app.open_chat || app.composer.trim().is_empty() {
         scan = PathScan {

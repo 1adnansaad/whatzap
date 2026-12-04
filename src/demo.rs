@@ -8417,7 +8417,7 @@ mod tests {
         app.attach(&ctx);
         apply_flags(&mut app, Some("paste-path"));
         render(&mut app, &ctx);
-        let field = egui::Id::new("composer-text");
+        let field = egui::Id::unique("composer-text");
         assert!(ctx.memory(|memory| memory.has_focus(field)));
         assert!(app.pending.is_empty());
         press_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE);

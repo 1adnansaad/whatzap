@@ -857,7 +857,7 @@ fn full_screen(app: &mut App, ctx: &egui::Context) {
             borderless::enter(ctx);
         }
     }
-    let id = egui::Id::new("full-screen-strip");
+    let id = egui::Id::unique("full-screen-strip");
     let was = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
     let pointer = ctx.input(|input| input.pointer.latest_pos());
     let shown = on && !theme::macos_chrome(ctx) && strip_shown(was, pointer);
@@ -946,7 +946,7 @@ mod borderless {
     }
 
     fn id() -> egui::Id {
-        egui::Id::new("borderless-full-screen")
+        egui::Id::unique("borderless-full-screen")
     }
 
     pub fn active(ctx: &egui::Context) -> bool {
