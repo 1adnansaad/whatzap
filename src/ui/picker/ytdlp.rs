@@ -325,9 +325,7 @@ fn button(
 ) -> egui::Response {
     let response = ui.interact(rect, id, Sense::click());
     theme::reveal_focus(&response);
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)
-    });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     let fill = if response.hovered() {
         palette.surface_hover
