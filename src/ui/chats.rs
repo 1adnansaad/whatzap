@@ -1345,7 +1345,7 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     let open_row = app
         .open_chat
         .as_ref()
-        .and_then(|open| chats.iter().position(|chat| chat.id == *open));
+        .and_then(|open| order.iter().position(|&index| app.chats[index].id == *open));
     let output = scroll_area.show_rows(ui, row_height, total, |ui, range| {
         if carried != 0.0 {
             ui.scroll_with_delta_animation(
