@@ -9458,6 +9458,7 @@ impl App {
                             height: origin.height,
                             crop: origin.crop,
                             turns: origin.turns,
+                            doodles: origin.doodles,
                         });
                     } else if Pending::is_picture_file(&path) {
                         // Its size has to be read before the cropper can open
@@ -9479,6 +9480,7 @@ impl App {
                             height: edit.height,
                             crop: edit.crop,
                             turns: edit.turns,
+                            doodles: edit.doodles.clone(),
                         },
                     );
                     self.backend.send(Command::ApplyPictureEdit {
@@ -9488,6 +9490,7 @@ impl App {
                         height: edit.height,
                         crop: edit.crop,
                         turns: edit.turns,
+                        doodles: edit.doodles,
                     });
                 }
             }
@@ -15029,6 +15032,7 @@ mod tests {
                 height: 6,
                 crop: crate::model::PictureCrop::full(8, 6),
                 turns: 0,
+                doodles: Vec::new(),
             },
         );
         let first_id = app.account().id.clone();
@@ -25137,6 +25141,7 @@ mod tests {
                 height: 4,
                 crop: crate::model::PictureCrop::full(4, 4),
                 turns: 0,
+                doodles: Vec::new(),
             },
         );
         // Unstaged while its crop is still being written.

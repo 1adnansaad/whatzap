@@ -949,6 +949,8 @@ pub enum Command {
         height: u32,
         crop: crate::model::PictureCrop,
         turns: u8,
+        /// Fork (FORK.md): painted on the source before it is turned.
+        doodles: Vec<crate::model::Doodle>,
     },
     /// Internal: the edited picture, ready to replace the staged attachment.
     PictureEdited {

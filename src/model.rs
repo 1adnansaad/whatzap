@@ -2501,6 +2501,18 @@ pub enum PictureSource {
     Pasted(Arc<Vec<u8>>),
 }
 
+/// Fork (FORK.md): a line drawn on a picture being edited, in the source
+/// picture's own pixels before any turn, so turning and cropping keep it on
+/// what it was drawn over.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Doodle {
+    /// Straight RGBA.
+    pub color: [u8; 4],
+    /// Its width, in the source's pixels.
+    pub width: f32,
+    pub points: Vec<[f32; 2]>,
+}
+
 /// A staged picture on its way to being cropped and sent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureEdit {
@@ -2514,6 +2526,8 @@ pub struct PictureEdit {
     pub crop: PictureCrop,
     /// Quarter turns clockwise already applied to the source.
     pub turns: u8,
+    /// Fork (FORK.md): what was drawn on it, oldest first.
+    pub doodles: Vec<Doodle>,
 }
 
 impl PictureEdit {
@@ -2531,6 +2545,7 @@ impl PictureEdit {
             height: height.max(1),
             crop: PictureCrop::full(width, height),
             turns: 0,
+            doodles: Vec::new(),
         }
     }
 
@@ -2562,13 +2577,14 @@ impl PictureEdit {
         }
     }
 
-    /// The whole picture again, the way it started: no turn and nothing
-    /// cropped away. This is what the editor's Reset does, so it has to undo
-    /// the turn as well as the region.
+    /// The whole picture again, the way it started: no turn, nothing
+    /// cropped away and nothing drawn. This is what the editor's Reset does,
+    /// so it has to undo the turn and the drawing as well as the region.
     pub fn reset(self) -> Self {
         Self {
             crop: PictureCrop::full(self.width, self.height),
             turns: 0,
+            doodles: Vec::new(),
             ..self
         }
     }
@@ -2584,6 +2600,8 @@ pub struct PictureOrigin {
     pub height: u32,
     pub crop: PictureCrop,
     pub turns: u8,
+    /// Fork (FORK.md): what was drawn on it.
+    pub doodles: Vec<Doodle>,
 }
 
 /// A picture on its way to becoming a sticker.

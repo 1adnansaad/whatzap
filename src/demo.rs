@@ -10046,6 +10046,45 @@ mod tests {
         assert!(!leaks(&labels).is_empty());
     }
 
+    /// Fork (FORK.md): with the pen down, a drag over the picture draws a
+    /// line instead of moving the crop.
+    #[test]
+    fn the_pen_draws_on_the_picture_being_edited() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("crop"));
+        render(&mut app, &ctx);
+        let before = app.picture_edit.clone().expect("the cropper is open");
+        ctx.data_mut(|data| data.insert_temp(crate::ui::image_editor::pen_id(), 0usize));
+        render(&mut app, &ctx);
+        let centre = egui::pos2(590.0, 390.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(centre), button(centre, true)],
+        );
+        for step in 1..=5 {
+            let at = centre + egui::vec2(step as f32 * 10.0, 0.0);
+            frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(at)]);
+        }
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![button(centre + egui::vec2(50.0, 0.0), false)],
+        );
+        let edit = app.picture_edit.clone().expect("still editing");
+        assert_eq!(edit.doodles.len(), 1, "one line");
+        assert!(edit.doodles[0].points.len() >= 2);
+        assert_eq!(edit.crop, before.crop, "the crop stays where it was");
+    }
+
     /// Lays out each synthetic demo screen and checks that its controls fit the visible surface.
     #[test]
     fn keeping_a_crop_stages_the_cropped_picture_and_remembers_its_original() {
@@ -10114,6 +10153,7 @@ mod tests {
                 height,
                 crop: crate::model::PictureCrop::full(width, height),
                 turns: 0,
+                doodles: Vec::new(),
             },
         );
         app.actions.push(crate::model::Action::EditPicture(target));

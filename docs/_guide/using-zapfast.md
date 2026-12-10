@@ -372,6 +372,12 @@ close button to leave the picture as it was. Opened from the keyboard, the
 cropper puts focus on the check (**Keep this crop**), Tab moves between its
 buttons, and Enter or Space presses the focused one, so Enter on the close
 button cancels. The region itself moves and resizes with the pointer only.
+The pencil at the bottom left draws on the picture: pick one of its six
+colours and drag over the picture (the region stays put meanwhile), **Undo**
+takes the last line away, and the pencil again goes back to cropping. The
+lines are drawn into the picture that is sent, stay where they were drawn
+when you turn or crop it, and come back with it when you open the editor
+again; **Reset** clears them too.
 
 Keeping a crop does not change the file you picked. ZapFast writes the cropped
 picture beside its other media and sends that one, keeping any see-through
