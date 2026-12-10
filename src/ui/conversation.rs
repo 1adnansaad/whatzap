@@ -5115,6 +5115,202 @@ pub(crate) fn open_reaction_picker_action(chat: &str, message: &str, from_list: 
     }
 }
 
+/// Fork (FORK.md): what a click in a row of quick reactions chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QuickPick {
+    Nothing,
+    Emoji,
+    /// "React with any emoji", which opens the picker.
+    More,
+}
+
+/// The quick reactions and the button for any other emoji, in a row: the
+/// message menu's top row, and the bar over the React control. The picker
+/// opens beside the menu when `beside_menu`, else beside the control.
+fn quick_reaction_row(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    message: &Message,
+    beside_menu: bool,
+    actions: &mut Vec<Action>,
+) -> QuickPick {
+    let palette = view.palette;
+    let chat = &view.chat.id;
+    let mine = own_reaction(message);
+    let mut picked = QuickPick::Nothing;
+    ui.spacing_mut().item_spacing.x = 2.0;
+    for emoji in quick_reactions(message, view.reaction_emoji) {
+        let chosen = mine == Some(emoji);
+        let line = widgets::line(ui, emoji, theme::regular(20.0), palette.text, 40.0, 1);
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
+        // Screen readers speak the emoji's name.
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), emoji)
+        });
+        theme::focus_outline(ui, response.id, rect, 17.0);
+        if chosen {
+            ui.painter()
+                .circle_filled(rect.center(), 17.0, palette.surface_active);
+            ui.painter().circle_stroke(
+                rect.center(),
+                16.0,
+                Stroke::new(1.5, palette.accent),
+            );
+        } else if response.hovered() {
+            ui.painter()
+                .circle_filled(rect.center(), 17.0, palette.surface_hover);
+        }
+        line.paint(ui, rect.center() - line.size() / 2.0, palette.text);
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        let response = if chosen {
+            response.on_hover_text(
+                crate::i18n::gettext(view.locale, "Remove your reaction").into_owned(),
+            )
+        } else {
+            response
+        };
+        if response.clicked() {
+            // Selecting our current reaction removes it.
+            actions.push(Action::React {
+                chat: chat.clone(),
+                message: message.id.clone(),
+                emoji: reaction_choice(mine, emoji),
+            });
+            picked = QuickPick::Emoji;
+        }
+    }
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
+    // The tooltip doubles as the screen reader's label.
+    let more = crate::i18n::gettext(view.locale, "React with any emoji").into_owned();
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &more)
+    });
+    theme::focus_outline(ui, response.id, rect, 17.0);
+    if ui.is_rect_visible(rect) {
+        let hovered = response.hovered();
+        ui.painter().circle_filled(
+            rect.center(),
+            17.0,
+            if hovered {
+                palette.surface_hover
+            } else {
+                palette.surface
+            },
+        );
+        ui.painter()
+            .circle_stroke(rect.center(), 16.0, Stroke::new(1.0, palette.outline));
+        theme::paint_icon(ui, Icon::Plus, rect, 16.0, palette.secondary);
+    }
+    if response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(more)
+        .clicked()
+    {
+        actions.push(Action::OpenReactionPicker {
+            chat: chat.clone(),
+            message: message.id.clone(),
+            beside_menu,
+            from_list: false,
+        });
+        picked = QuickPick::More;
+    }
+    picked
+}
+
+/// Fork (FORK.md): the layer of the quick reactions bar.
+fn reaction_bar_area() -> egui::Id {
+    egui::Id::unique("reaction-bar")
+}
+
+/// How long the pointer rests on the React control before its bar shows,
+/// so a pointer passing over it does not flash the bar.
+const REACTION_BAR_DELAY: f64 = 0.25;
+
+/// Fork (FORK.md): resting on a message's React control shows its quick
+/// reactions in a bar above it (below, at the top of the chat), as
+/// WhatsApp's own bar does; the bar stays while the pointer is on it and
+/// closes once a reaction is picked. `resting` says the pointer is on the
+/// control or the bar.
+fn reaction_bar(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    message: &Message,
+    bubble: egui::Id,
+    control: Rect,
+    resting: bool,
+    actions: &mut Vec<Action>,
+) {
+    // The transcript's room, as the control's own placement takes it.
+    let bounds = ui.clip_rect().shrink(2.0);
+    let (bar_id, since_id, done_id) = (
+        bubble.with("react-bar"),
+        bubble.with("react-bar-since"),
+        bubble.with("react-bar-done"),
+    );
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|input| input.time);
+    let done = ctx.data(|data| data.get_temp::<bool>(done_id).unwrap_or(false));
+    if !resting || done {
+        ctx.data_mut(|data| {
+            data.remove::<Rect>(bar_id);
+            data.remove::<f64>(since_id);
+            // A pick keeps it closed until the pointer leaves.
+            if !resting {
+                data.remove::<bool>(done_id);
+            }
+        });
+        return;
+    }
+    let since = ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(since_id, || now));
+    let waited = now - since;
+    if waited < REACTION_BAR_DELAY {
+        ctx.request_repaint_after_secs((REACTION_BAR_DELAY - waited) as f32);
+        return;
+    }
+    let count = quick_reactions(message, view.reaction_emoji).len() as f32 + 1.0;
+    let (margin, gap) = (6.0, 2.0);
+    let size = vec2(
+        count * 34.0 + (count - 1.0) * gap + margin * 2.0,
+        34.0 + margin * 2.0,
+    );
+    let x = (control.center().x - size.x / 2.0)
+        .clamp(bounds.left(), (bounds.right() - size.x).max(bounds.left()));
+    let above = control.top() - 6.0 - size.y;
+    let y = if above >= bounds.top() {
+        above
+    } else {
+        control.bottom() + 6.0
+    };
+    let palette = view.palette;
+    let mut picked = QuickPick::Nothing;
+    let shown = egui::Area::new(reaction_bar_area())
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos2(x, y))
+        .show(&ctx, |ui| {
+            egui::Frame::new()
+                .fill(palette.overlay)
+                .stroke(Stroke::new(1.0, palette.outline))
+                .corner_radius(CornerRadius::same((size.y / 2.0) as u8))
+                .inner_margin(Margin::same(margin as i8))
+                .shadow(palette.float_shadow())
+                .show(ui, |ui| {
+                    ui.allocate_ui_with_layout(
+                        vec2(size.x - margin * 2.0, 34.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            picked = quick_reaction_row(ui, view, message, false, actions);
+                        },
+                    );
+                });
+        });
+    ctx.data_mut(|data| {
+        data.insert_temp(bar_id, shown.response.rect);
+        if picked != QuickPick::Nothing {
+            data.insert_temp(done_id, true);
+        }
+    });
+}
+
 /// Draws the Smile, Reply and Forward controls beside a hovered message; the
 /// Smile opens the existing picker.
 /// These hover controls are for the pointer only. They use `Sense::CLICK`, which
@@ -5152,7 +5348,7 @@ fn reaction_affordance(
     let uncovered = ui
         .ctx()
         .layer_id_at(bubble.rect.center())
-        .is_none_or(|layer| layer == bubble.layer_id);
+        .is_none_or(|layer| layer == bubble.layer_id || layer.id == reaction_bar_area());
 
     // Publish where the control actually landed, the same way the bubble rect is
     // published, so tests can act on the real rect instead of guessing it.
@@ -5191,7 +5387,14 @@ fn reaction_affordance(
     ui.ctx().data_mut(|data| {
         data.insert_temp(bubble.id.with("forward-rect"), forward_rect);
     });
-    let revealed = reaction_affordance_visible(pointer, shown, reach);
+    // Fork (FORK.md): the quick reactions bar over the React control, kept
+    // while the pointer is on it.
+    let bar_id = bubble.id.with("react-bar");
+    let on_bar = ui
+        .ctx()
+        .data(|data| data.get_temp::<Rect>(bar_id))
+        .is_some_and(|bar| pointer.is_some_and(|pointer| bar.expand(6.0).contains(pointer)));
+    let revealed = reaction_affordance_visible(pointer, shown, reach) || on_bar;
     // In an album the control acts on the item under the pointer, as the
     // context menu does. Remember that item: by the time the click lands, the
     // pointer has already left it for the control. It is dropped over anything
@@ -5225,6 +5428,7 @@ fn reaction_affordance(
             },
         );
     }
+    let resting = response.hovered() || on_bar;
     if response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(crate::i18n::gettext(view.locale, "React"))
@@ -5236,6 +5440,15 @@ fn reaction_affordance(
             false,
         ));
     }
+    reaction_bar(
+        ui,
+        view,
+        message,
+        bubble.id,
+        rect,
+        resting && revealed && uncovered && view.reaction.is_none(),
+        actions,
+    );
     if reply_fits {
         let reply = ui.interact(reply_rect, bubble.id.with("reply"), Sense::CLICK);
         if ui.is_rect_visible(reply_rect) && uncovered && revealed {
@@ -8016,85 +8229,12 @@ fn context_menu(
         call_menu(ui, view, &message.id, group, actions);
         return;
     }
-    let mine = own_reaction(message);
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 34.0),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for emoji in quick_reactions(message, view.reaction_emoji) {
-                let chosen = mine == Some(emoji);
-                let line = widgets::line(ui, emoji, theme::regular(20.0), palette.text, 40.0, 1);
-                let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
-                // Screen readers speak the emoji's name.
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), emoji)
-                });
-                theme::focus_outline(ui, response.id, rect, 17.0);
-                if chosen {
-                    ui.painter()
-                        .circle_filled(rect.center(), 17.0, palette.surface_active);
-                    ui.painter().circle_stroke(
-                        rect.center(),
-                        16.0,
-                        Stroke::new(1.5, palette.accent),
-                    );
-                } else if response.hovered() {
-                    ui.painter()
-                        .circle_filled(rect.center(), 17.0, palette.surface_hover);
-                }
-                line.paint(ui, rect.center() - line.size() / 2.0, palette.text);
-                let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-                let response = if chosen {
-                    response.on_hover_text(
-                        crate::i18n::gettext(view.locale, "Remove your reaction").into_owned(),
-                    )
-                } else {
-                    response
-                };
-                if response.clicked() {
-                    // Selecting our current reaction removes it.
-                    actions.push(Action::React {
-                        chat: chat.clone(),
-                        message: message.id.clone(),
-                        emoji: reaction_choice(mine, emoji),
-                    });
-                    ui.close();
-                }
-            }
-            let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
-            // The tooltip doubles as the screen reader's label.
-            let more = crate::i18n::gettext(view.locale, "React with any emoji").into_owned();
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &more)
-            });
-            theme::focus_outline(ui, response.id, rect, 17.0);
-            if ui.is_rect_visible(rect) {
-                let hovered = response.hovered();
-                ui.painter().circle_filled(
-                    rect.center(),
-                    17.0,
-                    if hovered {
-                        palette.surface_hover
-                    } else {
-                        palette.surface
-                    },
-                );
-                ui.painter()
-                    .circle_stroke(rect.center(), 16.0, Stroke::new(1.0, palette.outline));
-                theme::paint_icon(ui, Icon::Plus, rect, 16.0, palette.secondary);
-            }
-            if response
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(more)
-                .clicked()
-            {
-                actions.push(Action::OpenReactionPicker {
-                    chat: chat.clone(),
-                    message: message.id.clone(),
-                    beside_menu: true,
-                    from_list: false,
-                });
+            if quick_reaction_row(ui, view, message, true, actions) == QuickPick::Emoji {
+                ui.close();
             }
         },
     );

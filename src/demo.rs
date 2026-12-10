@@ -19855,6 +19855,64 @@ mod tests {
         assert!(app.reply_to.is_none(), "the click does not start a reply");
     }
 
+    /// Fork (FORK.md): resting on the React control shows the quick
+    /// reactions above it; a click there reacts and closes the bar.
+    #[test]
+    fn resting_on_the_react_control_shows_the_quick_reactions() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        app.backend.record_demo_commands();
+        render(&mut app, &ctx);
+        let chat = sample_ids()[0].to_owned();
+        let id = crate::ui::conversation::bubble_id(&chat, "ada-link");
+        let control = ctx
+            .data(|data| data.get_temp::<egui::Rect>(id.with("react-rect")))
+            .expect("the hover control publishes its rect");
+        let bubble = ctx
+            .data(|data| data.get_temp::<egui::Rect>(id.with("rect")))
+            .unwrap();
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(bubble.center())],
+        );
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(control.center())],
+        );
+        let bar = || ctx.data(|data| data.get_temp::<egui::Rect>(id.with("react-bar")));
+        assert!(bar().is_none(), "not while the pointer only passes");
+        // Each frame moves egui's clock on by a sixtieth of a second.
+        for _ in 0..8 {
+            render(&mut app, &ctx);
+        }
+        let shown = bar().expect("the bar shows once the pointer rests");
+        assert!(shown.bottom() <= control.top(), "above the control");
+        // The first quick reaction, inside the bar's margin.
+        let first = egui::pos2(shown.left() + 6.0 + 17.0, shown.center().y);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: first,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(first)]);
+        frame_with(&mut app, &ctx, vec![press(true)]);
+        frame_with(&mut app, &ctx, vec![press(false)]);
+        render(&mut app, &ctx);
+        let commands = app.backend.take_demo_commands();
+        assert!(
+            commands
+                .iter()
+                .any(|command| matches!(command, crate::backend::Command::React { .. })),
+            "{commands:?}"
+        );
+        assert!(bar().is_none(), "a pick closes the bar");
+        assert!(app.reaction_target.is_none(), "the picker stays closed");
+    }
+
     /// Forward sits a step past reply and opens the same dialog the context
     /// menu does, for the message it is drawn beside.
     #[test]

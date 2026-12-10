@@ -80,7 +80,9 @@ Right-click a message to reply, react with any emoji, edit, forward, delete, or
 check when it was sent, delivered, and read. Right-click a web or email link
 inside a message, or its link preview card, and choose **Copy link** to copy
 just that address. The reaction row has a **+** that
-opens the full emoji picker. Hover over a reaction to see who added it; in
+opens the full emoji picker. Rest the pointer on the smiley beside a hovered
+message and the same row of quick reactions shows above it: click one to
+react, or **+** for any emoji. Hover over a reaction to see who added it; in
 released builds, clicking it adds that reaction or removes your own. When
 someone reacts to one of your messages, the chat moves to the top of the list.
 

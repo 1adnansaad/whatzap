@@ -464,6 +464,24 @@ fastframe-ui; 2026-12-10).
   Ctrl+Shift+[ and ] (as in WhatsApp) and Ctrl+1..9 still switch from there.
   English-only shortcut row.
 
+### Quick reactions over the React control
+
+- **What:** resting the pointer for a quarter of a second on the smiley
+  (React) beside a hovered message shows a bar above it (below it at the top
+  of the chat) with the message menu's quick reactions and its **+**. A click
+  on an emoji reacts (or takes back our own), **+** opens the full picker,
+  and either closes the bar until the pointer leaves. The bar stays while the
+  pointer is on it. A click on the smiley itself still opens the full picker.
+- **Why:** react with one move, without the menu or the picker.
+- **Files:** `src/ui/conversation.rs` (`quick_reaction_row`, the menu's top
+  row moved into a function both use, `QuickPick`, `reaction_bar` and
+  `reaction_bar_area`, called from `reaction_affordance`), `src/demo.rs`
+  (`resting_on_the_react_control_shows_the_quick_reactions`),
+  `docs/_guide/using-zapfast.md`.
+- **Cost:** pointer only, as upstream's hover controls are. Merge conflicts
+  are likely where upstream changes the menu's reaction row or the hover
+  controls.
+
 ### No GitHub automation from upstream
 
 - **What:** upstream's whole `.github/` folder is gone: its workflows (CI,
