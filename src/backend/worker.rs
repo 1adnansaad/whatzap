@@ -254,14 +254,20 @@ fn archive_failure(locale: crate::i18n::Locale, error: &anyhow::Error) -> String
                     locale,
                     "Archive has no parent directory",
                 ),
+                // Fork: said with this fork's name (FORK.md).
                 "The OS keyring could not open ZapFast's archive key" => crate::i18n::gettext(
                     locale,
                     "The OS keyring could not open ZapFast's archive key",
-                ),
+                )
+                .replace("ZapFast", "WhatZap")
+                .into(),
+                // Fork: said with this fork's name (FORK.md).
                 "Unlock your OS keyring and restart ZapFast" => crate::i18n::gettext(
                     locale,
                     "Unlock your OS keyring and restart ZapFast",
-                ),
+                )
+                .replace("ZapFast", "WhatZap")
+                .into(),
                 "The archive key in the OS keyring is invalid" => crate::i18n::gettext(
                     locale,
                     "The archive key in the OS keyring is invalid",
@@ -19624,9 +19630,9 @@ mod tests {
                     locale,
                     "The OS keyring could not open ZapFast's archive key",
                 )
-                .into_owned(),
+                .replace("ZapFast", "WhatZap"),
                 crate::i18n::gettext(locale, "Unlock your OS keyring and restart ZapFast")
-                    .into_owned(),
+                    .replace("ZapFast", "WhatZap"),
                 "locked".to_owned(),
             ]
             .join(": ")

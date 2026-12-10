@@ -1395,6 +1395,17 @@ fn tray_action(event: fastframe_tray::Event, window_hidden: bool) -> Option<Acti
 /// "Lock ZapFast" is always in the menu, hidden without a password;
 /// `App::sync_tray` shows or hides it as the password is set or removed, and
 /// says the menu in the interface's language.
+/// Fork (FORK.md): the tray items that name the app, translated as upstream
+/// says them and then named WhatZap.
+fn tray_label(locale: crate::i18n::Locale, item: &str) -> String {
+    let text = if item == TRAY_SHOW {
+        crate::i18n::gettext(locale, "Show or hide ZapFast")
+    } else {
+        crate::i18n::gettext(locale, "Lock ZapFast")
+    };
+    text.replace("ZapFast", "WhatZap")
+}
+
 fn tray_config(lockable: bool, locale: crate::i18n::Locale) -> fastframe_tray::Config {
     use crate::i18n::gettext;
     use fastframe_tray::MenuItem;
@@ -1407,8 +1418,8 @@ fn tray_config(lockable: bool, locale: crate::i18n::Locale) -> fastframe_tray::C
         // installed icon's name would draw instead.
         themed_icon: false,
         menu: vec![
-            MenuItem::action(TRAY_SHOW, gettext(locale, "Show or hide ZapFast").replace("ZapFast", "WhatZap")),
-            MenuItem::action(TRAY_LOCK, gettext(locale, "Lock ZapFast").replace("ZapFast", "WhatZap")).visible(lockable),
+            MenuItem::action(TRAY_SHOW, tray_label(locale, TRAY_SHOW)),
+            MenuItem::action(TRAY_LOCK, tray_label(locale, TRAY_LOCK)).visible(lockable),
             MenuItem::Separator,
             MenuItem::action(TRAY_QUIT, gettext(locale, "Quit")),
         ],
@@ -2541,11 +2552,8 @@ impl App {
         if self.tray_locale != locale
             && let Some(tray) = &mut self.tray
         {
-            tray.set_label(
-                TRAY_SHOW,
-                crate::i18n::gettext(locale, "Show or hide ZapFast"),
-            );
-            tray.set_label(TRAY_LOCK, crate::i18n::gettext(locale, "Lock ZapFast"));
+            tray.set_label(TRAY_SHOW, tray_label(locale, TRAY_SHOW));
+            tray.set_label(TRAY_LOCK, tray_label(locale, TRAY_LOCK));
             tray.set_label(TRAY_QUIT, crate::i18n::gettext(locale, "Quit"));
         }
         self.tray_locale = locale;
@@ -21266,10 +21274,12 @@ mod tests {
                 fastframe_tray::MenuItem::action(
                     super::TRAY_SHOW,
                     crate::i18n::gettext(Locale::Dutch, "Show or hide ZapFast")
+                        .replace("ZapFast", "WhatZap")
                 ),
                 fastframe_tray::MenuItem::action(
                     super::TRAY_LOCK,
                     crate::i18n::gettext(Locale::Dutch, "Lock ZapFast")
+                        .replace("ZapFast", "WhatZap")
                 )
                 .visible(false),
                 fastframe_tray::MenuItem::Separator,

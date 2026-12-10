@@ -54,7 +54,7 @@ pub(super) fn tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let submit = ui.memory(|memory| memory.has_focus(egui::Id::unique(SEARCH_ID)))
         && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter));
     let mut query = app.picker_search.clone();
-    search_box(ui, palette, SEARCH_ID, &mut query, site.hint());
+    search_box(ui, app.locale, palette, SEARCH_ID, &mut query, site.hint());
     if query != app.picker_search {
         app.picker_search = query.clone();
     }

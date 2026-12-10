@@ -12,8 +12,8 @@ says what each one is for.
 change that makes the fork differ from upstream, and when a sync drops or
 reworks one.
 
-Synced to: upstream `main` at `c50a0d5` (`v0.21.3` and 92 unreleased
-commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
+Synced to: upstream `v0.22.0` (`0016be6`, with fastframe 0.19 and
+fastframe-ui; 2026-12-10).
 
 ## Changes
 
@@ -22,7 +22,8 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
 - **What:** Ctrl+0 (Cmd+0 on macOS) focuses the chat and message search,
   like Ctrl+K. Upstream binds it to reset zoom.
 - **Why:** a one-hand key for search next to Ctrl+1 to Ctrl+9.
-- **Files:** `src/ui/keys.rs` (binding, `SHORTCUTS` row, and upstream's test
+- **Files:** `src/ui/keys.rs` (binding, `SHORTCUTS` row and its `does` arm,
+  and upstream's test
   `numbered_shortcuts_do_not_wrap_missing_positions_and_zero_searches`),
   `src/macos.rs` (Actual Size menu item loses Cmd+0, and its accelerator
   test), `src/ui/settings.rs` (Zoom hint no longer mentions Ctrl+0),
@@ -184,12 +185,16 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
   package and library stay `zapfast`), `src/main.rs` (`allow(non_snake_case)`
   for that crate name), `tests/update_flags.rs` (`CARGO_BIN_EXE_WhatZap`),
   `src/macos.rs`,
-  `src/data_folder.rs`, `src/paths.rs`, `src/archive/encryption.rs` (messages,
-  with their copies in `src/ui/login.rs`'s test), `src/backend/worker.rs`,
-  `src/backend/sticker_maker.rs`, `src/backend/sticker_store.rs`,
+  `src/data_folder.rs`, `src/paths.rs`, `src/backend/worker.rs` (since 0.22
+  `archive_failure` says the keyring's messages, which `src/archive/encryption.rs`
+  keeps in upstream's words, with the name swapped; `src/ui/login.rs`'s test
+  quotes them as shown), `src/backend/sticker_maker.rs` (the pack name),
   `src/backend/worker/interactive/replies.rs` and `src/ui/` (`conversation.rs`
-  also has `fork_line`), tests that quote them (`app.rs`, `main.rs`,
-  `demo.rs`), `build.rs` (`ProductName`, `FileDescription`).
+  also has `fork_line`; `keys.rs`'s `does`, 0.22's translated shortcut list,
+  says the renamed rows), tests that quote them (`app.rs`, `main.rs`,
+  `demo.rs`, `chat_export.rs`'s `WRITTEN`), `build.rs` (`ProductName`,
+  `FileDescription`). The tray's items go through `tray_label` in `app.rs`,
+  which 0.22 also calls when the language changes.
 - **Kept as upstream on purpose:** every identifier, so the link, archive key
   and data stay put: crate and exe `zapfast`, `run_native("ZapFast")`,
   `app_id`, data folders, keyring service `rocks.zapfast.ZapFast`, AUMID,
@@ -210,7 +215,10 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
   languages show them in English. The group-call messages (0.20) and the
   "could not save the change" archive toast (0.21) instead translate
   upstream's text and then swap the name, so they stay translated (upstream's
-  test checks the German group-call one). Installers, the macOS bundle, Linux
+  test checks the German group-call one), and so do the strings 0.22 made
+  translatable (tray, macOS menus, errors, the startup failure dialog, the
+  keyring messages). A sticker pack's "Only packs made in ZapFast" stays as
+  upstream: the worker only logs it. Installers, the macOS bundle, Linux
   packages and the docs site still say ZapFast. The release workflow and
   `packaging/windows/zapfast.iss` still expect `zapfast.exe`. A Windows
   start-at-login entry made by `zapfast.exe` points at that file until it is
@@ -274,7 +282,8 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
 - **Files:** since 0.20 upstream draws the overlay in fastframe-dock, so
   `src/notify/badge_windows.rs` is a copy of fastframe-dock v0.14.1's Windows
   `Taskbar` (still identical in v0.17.1, which 0.21.3 uses, and at
-  `eef4014`, the fastframe 0.18 pin of the 2026-12-04 sync) (same API, its
+  `eef4014`, the fastframe 0.18 pin of the 2026-12-04 sync; fastframe 0.19.0,
+  `f90acaa`, of the 0.22.0 sync only added the `Debug` impl copied here) (same API, its
   retry schedule and recreated-button hook) with the dot's `overlay_rgba`, and
   its tests. `src/notify.rs` exports it in place of `fastframe_dock::Taskbar`;
   `Cargo.toml` adds the `Win32_Graphics_Gdi` and `Win32_UI_Shell` features to
@@ -308,12 +317,13 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
   its `PathScan`, kept in egui's memory and redone only when the text
   changes, and `tab_attaches_paths`), `src/ui/mod.rs` (Tab leaves the main
   view's Tab order while the strip offers), `src/ui/keys.rs` (`SHORTCUTS`
-  row), `src/app.rs` (the action, `paths_in`, `written_path`,
+  row and its `does` arm), `src/app.rs` (the action, `paths_in`, `written_path`,
   `expand_variables`, `without_paths` and their tests), `src/proxy.rs`
   (`percent_decode` made `pub(crate)`), `src/demo.rs` (`paste-path`,
   `tab_attaches_what_the_path_strip_offers`, and upstream's
   `the_plus_menu_sends_files_or_creates_a_poll_and_closes`, which clicks rows
-  by position and now knows the fifth), `docs/_guide/using-zapfast.md`.
+  by position and now knows the fourth of six, under 0.22's Take photo),
+  `docs/_guide/using-zapfast.md`.
   Upstream's paste handling (`take_clipboard_paste`) is untouched.
 - **Cost:** English-only labels. Folders and network paths (`\\server`) are
   skipped. An unquoted path is found among other words only from a word that
@@ -344,7 +354,8 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
 - **Why:** a distraction-free window, like Edge's F11.
 - **Files:** `src/ui/mod.rs` (`full_screen`, `strip_shown`, `filling_screen`,
   the `borderless` module, their tests), `src/app.rs` (`sync_window_state`),
-  `src/ui/keys.rs` (`SHORTCUTS` row), `docs/_guide/using-zapfast.md`.
+  `src/ui/keys.rs` (`SHORTCUTS` row and its `does` arm),
+  `docs/_guide/using-zapfast.md`.
 - **Cost:** English-only labels. No "press F11 to exit" hint on entry. The
   strip is drawn by the app, not Windows, so it has no snap layouts or
   window menu. On Windows the window hangs one pixel below the monitor, so a
@@ -432,23 +443,6 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
   row's time and badges while it shows. The collapsed list (Ctrl+B) and the
   search results show no hints.
 
-### Show in folder selects the file
-
-- **What:** a downloaded attachment's **Show in folder** opens its folder
-  with the file already selected: Explorer's `/select,` on Windows,
-  `open -R` on macOS, the file manager's `ShowItems` on Linux (which the log
-  already used). A file that is gone opens the bare folder, as before. The
-  log's fallback, when nothing opens it, now selects it the same way on
-  Windows and macOS too.
-- **Why:** to drag, rename or copy the file at once instead of hunting for it.
-- **Files:** `src/opener.rs` (`reveal`, `reveal_attempts`, `select`),
-  `src/model.rs` (`Action::ShowInFolder`), `src/backend.rs` and
-  `src/backend/worker.rs` (`Command::ShowInFolder`, off the interface
-  thread), `src/app.rs` (the action, and a test), `src/ui/conversation.rs`
-  (the menu item).
-- **Cost:** none known. Explorer's exit code says nothing, so a Windows
-  Explorer that starts but cannot select reports no error.
-
 ### No GitHub automation from upstream
 
 - **What:** upstream's whole `.github/` folder is gone: its workflows (CI,
@@ -467,6 +461,12 @@ commits, among them egui 0.37 and fastframe 0.18; 2026-12-04).
   modify/delete conflict: remove them again (`git rm -r .github`).
 
 ## Dropped (upstream does it now)
+
+- **Show in folder selects the file.** The fork's `opener::reveal` opened an
+  attachment's folder with the file selected (Explorer's `/select,`,
+  `open -R`, the file manager's `ShowItems`). Upstream shipped the same in
+  #990 (dbe1c36, 0.22.0), with a toast and the download control back for a
+  file that has gone, so ours went at the 2026-12-10 sync.
 
 - **Ctrl+1 to Ctrl+9 open the nth chat.** Written here first; upstream
   shipped the same in #345 (b8c8aa5), so ours was discarded before it was

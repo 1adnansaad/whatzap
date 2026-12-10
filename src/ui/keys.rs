@@ -1338,17 +1338,30 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
         "Settings" => gettext(locale, "Settings"),
         "Zoom in / out" => gettext(locale, "Zoom in / out"),
         "Reset zoom" => gettext(locale, "Reset zoom"),
+        // Fork rows (FORK.md), English only.
+        "Full screen (point at the top edge for the window buttons)" => {
+            gettext(locale, "Full screen (point at the top edge for the window buttons)")
+        }
+        "Search chats and messages" => gettext(locale, "Search chats and messages"),
+        "Attach the files a pasted or typed path names" => {
+            gettext(locale, "Attach the files a pasted or typed path names")
+        }
         "Previous / next item in the media viewer" => {
             gettext(locale, "Previous / next item in the media viewer")
         }
         "Keyboard shortcuts (? when not typing)" => {
             gettext(locale, "Keyboard shortcuts (? when not typing)")
         }
-        "Lock ZapFast (with an app lock password)" => {
+        // Fork: upstream's words with this fork's name (FORK.md).
+        "Lock WhatZap (with an app lock password)" => {
             gettext(locale, "Lock ZapFast (with an app lock password)")
+                .replace("ZapFast", "WhatZap")
+                .into()
         }
-        "Close the window (ZapFast remains in the tray)" => {
+        "Close the window (WhatZap remains in the tray)" => {
             gettext(locale, "Close the window (ZapFast remains in the tray)")
+                .replace("ZapFast", "WhatZap")
+                .into()
         }
         "Quit" => gettext(locale, "Quit"),
         other => other.into(),

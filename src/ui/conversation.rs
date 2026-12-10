@@ -7259,7 +7259,7 @@ fn footer_over_picture(
             "This message could not be sent, and ZapFast will not retry it. Send it again yourself.",
         )
         .replace("ZapFast", "WhatZap");
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, hint.as_ref()));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, hint.as_str()));
         response.on_hover_text(hint);
     }
     if pinned {
@@ -7453,7 +7453,7 @@ fn footer(
             "This message could not be sent, and ZapFast will not retry it. Send it again yourself.",
         )
         .replace("ZapFast", "WhatZap");
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, hint.as_ref()));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, hint.as_str()));
         response.on_hover_text(hint);
     }
     if starred {

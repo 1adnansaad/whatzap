@@ -307,7 +307,8 @@ mod tests {
         // the archive is read with: no words of the interface's. Each as the
         // archive writes it, escapes and all, which is how they are read.
         const WRITTEN: [&str; 9] = [
-            "ZapFast chat export: {}",
+            // Fork: the export names this fork (FORK.md).
+            "WhatZap chat export: {}",
             "Times are UTC. Only locally saved messages are included.",
             r"No history or attachments were downloaded for this export.\n",
             "Document: {file_name}{}",
