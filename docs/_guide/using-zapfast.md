@@ -836,11 +836,12 @@ the name, in order, so `will shak` finds William Shakespeare. Case and accents
 do not matter, in names or in messages: `angela` finds Ângela, `aydin` finds
 Aydın, and `voce` finds a message saying "Você". Use `↑`/`↓` to select a matching chat and Enter to open it ready for typing.
 Click a message result to jump to it, or a contact to start a chat. Use
-`Alt+↑/↓`, or `Ctrl+Shift+[` and `Ctrl+Shift+]` as in WhatsApp, to switch chats
-without leaving the composer (Command instead of Ctrl on macOS), and
+`Ctrl+Shift+[` and `Ctrl+Shift+]` as in WhatsApp to switch chats without
+leaving the composer (Command instead of Ctrl on macOS), and
 `Ctrl+1` through `Ctrl+9` to open the chat at that position in the list.
-Hold `Ctrl` by itself for a moment and each of those chats shows its keys;
-hold `Alt` and the chats `Alt+↑` and `Alt+↓` open show theirs.
+Hold `Ctrl` by itself for a moment and each of those chats shows its keys.
+In a chat, `Alt+↑` goes from the message box to the messages and `Alt+↓`
+back to the message box; anywhere else, `Alt+↑/↓` switch chats.
 `Ctrl+0` opens the search bar. In **New chat** (`Ctrl+N`), type or paste any
 number with its country code, such as `+1 (555) 123-4567`, and click it or
 press Enter: WhatZap checks that it is on WhatsApp and opens the chat. Within an open
@@ -1226,5 +1227,5 @@ rail, the chat list's header, search and the chat filters, then returns to the
 input. Shift+Tab goes back; hidden controls are skipped. Single messages,
 reactions and chat rows are not stops. The React, Reply and Forward buttons
 that appear beside a hovered message are for the pointer only; keyboard and
-screen-reader users reach them from the message menu. Alt+Up/Down switches
-conversations.
+screen-reader users reach them from the message menu. Alt+Down goes back to
+the message box, and Alt+Up from the message box to the list.

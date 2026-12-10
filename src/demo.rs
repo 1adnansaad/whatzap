@@ -8435,9 +8435,10 @@ mod tests {
         );
     }
 
-    /// Alt+Down is keyboard navigation even straight after launch, before
+    /// Ctrl+Shift+] is keyboard navigation even straight after launch, before
     /// any Tab: into a chat without a message field it lands on the chat's
-    /// message list, not on nothing.
+    /// message list, not on nothing. (Alt+Down from the field goes nowhere
+    /// in this fork: Alt+Up/Down move between the field and the messages.)
     #[test]
     fn switching_chats_by_keyboard_from_the_field_focuses_a_read_only_chats_list() {
         let mut app = app();
@@ -8458,7 +8459,12 @@ mod tests {
         // The open chat is not a channel, so the first channel is next.
         app.chat_filter = crate::model::ChatFilter::Channels;
         render(&mut app, &ctx);
-        press_key(&mut app, &ctx, egui::Key::ArrowDown, egui::Modifiers::ALT);
+        press_key(
+            &mut app,
+            &ctx,
+            egui::Key::CloseBracket,
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+        );
         assert_eq!(app.open_chat.as_deref(), Some(channel.as_str()));
         assert_eq!(
             ctx.memory(|memory| memory.focused()),

@@ -404,8 +404,33 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     {
         actions.push(Action::SendRecording);
     }
-    // Alt+Up/Down switches chats without leaving the composer, and so do
-    // Ctrl+Shift+[ and Ctrl+Shift+], WhatsApp's own keys. With Shift held,
+    // Fork (FORK.md): in a chat, Alt+Up goes from the message box to the
+    // messages and Alt+Down from the messages back to the box, so neither
+    // switches chats from those two; anywhere else they still do.
+    let messages_focused = app.open_chat.as_ref().is_some_and(|chat| {
+        ctx.memory(|memory| memory.has_focus(super::conversation::messages_list_id(chat)))
+    });
+    if (composer_focused || messages_focused)
+        && app.dialog.is_none()
+        && !app.show_update
+        && app.picker.is_none()
+        && app.reaction_target.is_none()
+        && app.recording.is_none()
+        && !menu_open
+    {
+        ctx.input_mut(|input| {
+            let up = input.consume_key(Modifiers::ALT, Key::ArrowUp);
+            let down = input.consume_key(Modifiers::ALT, Key::ArrowDown);
+            if composer_focused && up {
+                actions.push(Action::FocusMessages);
+            } else if messages_focused && down {
+                actions.push(Action::FocusComposer);
+            }
+        });
+    }
+    // Alt+Up/Down switches chats (from anywhere but the message box and the
+    // messages, above), and so do Ctrl+Shift+[ and Ctrl+Shift+], WhatsApp's
+    // own keys, from anywhere. With Shift held,
     // US-style layouts report the brackets as braces, so both spellings
     // count; a layout with another character on the shifted key has Alt.
     let step = ctx.input_mut(|input| {
@@ -1186,6 +1211,10 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("Ctrl+L", "Focus the message input"),
     ("Alt+↑ / Alt+↓", "Previous / next chat"),
+    (
+        "Alt+↑ / Alt+↓",
+        "From the message box to the messages and back (in a chat)",
+    ),
     ("Ctrl+Shift+[ / ]", "Previous / next chat, as in WhatsApp"),
     ("Ctrl+1..9", "Open a chat by its position in the chat list"),
     ("Ctrl+Shift+1", "Chats"),
@@ -1343,6 +1372,10 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
             gettext(locale, "Full screen (point at the top edge for the window buttons)")
         }
         "Search chats and messages" => gettext(locale, "Search chats and messages"),
+        "From the message box to the messages and back (in a chat)" => gettext(
+            locale,
+            "From the message box to the messages and back (in a chat)",
+        ),
         "Attach the files a pasted or typed path names" => {
             gettext(locale, "Attach the files a pasted or typed path names")
         }
@@ -1368,26 +1401,18 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
     }
 }
 
-/// Fork (FORK.md): what a modifier held by itself shows on the chat list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModifierHint {
-    /// Ctrl (Command on macOS): the chats Ctrl+1..9 opens.
-    Numbers,
-    /// Alt (Option on macOS): the chats Alt+↑ and Alt+↓ open.
-    Steps,
-}
-
-/// How long a modifier is held alone before its hints show, so a quick
-/// Ctrl+C never flashes them.
+/// Fork (FORK.md): how long Ctrl (Command on macOS) is held alone before the
+/// chat list names the chats Ctrl+1..9 opens, so a quick Ctrl+C never
+/// flashes them.
 const HINT_DELAY: f64 = 0.4;
 
 fn modifier_hold_id() -> egui::Id {
     egui::Id::unique("modifier-hold")
 }
 
-/// Follows Ctrl or Alt held by itself in a focused window: which, since
-/// when, and whether anything else happened meanwhile (a key, a click, a
-/// wheel), which keeps its hints away until the modifier is let go.
+/// Follows Ctrl held by itself in a focused window: since when, and whether
+/// anything else happened meanwhile (a key, a click, a wheel), which keeps
+/// its hints away until it is let go.
 fn track_modifier_hold(ctx: &egui::Context) {
     let (modifiers, focused, now, busy) = ctx.input(|input| {
         let busy = input.events.iter().any(|event| {
@@ -1419,39 +1444,28 @@ fn track_modifier_hold(ctx: &egui::Context) {
         });
         (input.modifiers, input.focused, input.time, busy)
     });
-    let held = if !focused {
-        None
-    } else if modifiers.matches_exact(Modifiers::COMMAND) {
-        Some(ModifierHint::Numbers)
-    } else if modifiers.matches_exact(Modifiers::ALT) {
-        Some(ModifierHint::Steps)
-    } else {
-        None
-    };
-    let was = ctx.data(|data| data.get_temp::<(ModifierHint, f64, bool)>(modifier_hold_id()));
-    let hold = held.map(|kind| match was {
-        Some((before, since, spoiled)) if before == kind => (kind, since, spoiled || busy),
-        _ => (kind, now, busy),
-    });
-    match hold {
-        Some(hold) => {
-            let (_, since, spoiled) = hold;
-            let left = HINT_DELAY - (now - since);
-            if !spoiled && left > 0.0 {
-                ctx.request_repaint_after_secs(left as f32);
-            }
-            ctx.data_mut(|data| data.insert_temp(modifier_hold_id(), hold));
-        }
-        None => ctx.data_mut(|data| data.remove::<(ModifierHint, f64, bool)>(modifier_hold_id())),
+    if !focused || !modifiers.matches_exact(Modifiers::COMMAND) {
+        ctx.data_mut(|data| data.remove::<(f64, bool)>(modifier_hold_id()));
+        return;
     }
+    let hold = match ctx.data(|data| data.get_temp::<(f64, bool)>(modifier_hold_id())) {
+        Some((since, spoiled)) => (since, spoiled || busy),
+        None => (now, busy),
+    };
+    let (since, spoiled) = hold;
+    let left = HINT_DELAY - (now - since);
+    if !spoiled && left > 0.0 {
+        ctx.request_repaint_after_secs(left as f32);
+    }
+    ctx.data_mut(|data| data.insert_temp(modifier_hold_id(), hold));
 }
 
-/// The hints a modifier held alone for `HINT_DELAY` asks for, if any.
-pub fn modifier_hint(ctx: &egui::Context) -> Option<ModifierHint> {
+/// Whether Ctrl has been held alone for `HINT_DELAY`, so the chat list names
+/// the chats Ctrl+1..9 opens.
+pub fn numbers_held(ctx: &egui::Context) -> bool {
     let now = ctx.input(|input| input.time);
-    ctx.data(|data| data.get_temp::<(ModifierHint, f64, bool)>(modifier_hold_id()))
-        .filter(|(_, since, spoiled)| !spoiled && now - since >= HINT_DELAY)
-        .map(|(kind, ..)| kind)
+    ctx.data(|data| data.get_temp::<(f64, bool)>(modifier_hold_id()))
+        .is_some_and(|(since, spoiled)| !spoiled && now - since >= HINT_DELAY)
 }
 
 /// Uses Command and Option labels on macOS.
@@ -1499,8 +1513,9 @@ mod tests {
         }
     }
 
-    /// Ctrl or Alt held by itself shows its hints after a moment, until it is
-    /// let go; a shortcut pressed meanwhile keeps them away for that hold.
+    /// Ctrl held by itself shows its hints after a moment, until it is let
+    /// go; a shortcut pressed meanwhile keeps them away for that hold. Alt
+    /// shows none: Alt+↑/↓ move between the message box and the messages.
     #[test]
     fn a_modifier_held_alone_shows_its_hints_after_a_moment() {
         let ctx = egui::Context::default();
@@ -1514,7 +1529,7 @@ mod tests {
             };
             let mut output = ctx.run_ui(input, |ui| track_modifier_hold(ui.ctx()));
             output.textures_delta.clear();
-            modifier_hint(&ctx)
+            numbers_held(&ctx)
         };
         // Ctrl's own key, as crmne/egui reports it, pressed and then
         // repeated while held, as Windows does.
@@ -1525,26 +1540,15 @@ mod tests {
             repeat,
             modifiers: Modifiers::COMMAND,
         };
-        assert_eq!(
-            frame(0.0, Modifiers::COMMAND, vec![ctrl(false)]),
-            None,
+        assert!(
+            !frame(0.0, Modifiers::COMMAND, vec![ctrl(false)]),
             "not at once"
         );
-        assert_eq!(frame(0.3, Modifiers::COMMAND, vec![ctrl(true)]), None);
-        assert_eq!(
-            frame(0.5, Modifiers::COMMAND, vec![ctrl(true)]),
-            Some(ModifierHint::Numbers)
-        );
-        assert_eq!(
-            frame(0.6, Modifiers::NONE, vec![]),
-            None,
-            "gone when let go"
-        );
-        assert_eq!(frame(1.0, Modifiers::ALT, vec![]), None);
-        assert_eq!(
-            frame(1.5, Modifiers::ALT, vec![]),
-            Some(ModifierHint::Steps)
-        );
+        assert!(!frame(0.3, Modifiers::COMMAND, vec![ctrl(true)]));
+        assert!(frame(0.5, Modifiers::COMMAND, vec![ctrl(true)]));
+        assert!(!frame(0.6, Modifiers::NONE, vec![]), "gone when let go");
+        assert!(!frame(1.0, Modifiers::ALT, vec![]));
+        assert!(!frame(1.5, Modifiers::ALT, vec![]), "no hints for Alt");
         let copy = egui::Event::Key {
             key: Key::C,
             physical_key: None,
@@ -1552,20 +1556,12 @@ mod tests {
             repeat: false,
             modifiers: Modifiers::COMMAND,
         };
-        assert_eq!(frame(2.0, Modifiers::COMMAND, vec![copy]), None);
-        assert_eq!(
-            frame(3.0, Modifiers::COMMAND, vec![]),
-            None,
-            "Ctrl+C held on"
-        );
-        assert_eq!(frame(3.1, Modifiers::NONE, vec![]), None);
-        assert_eq!(
-            frame(3.2, Modifiers::COMMAND | Modifiers::SHIFT, vec![]),
-            None
-        );
-        assert_eq!(
-            frame(3.8, Modifiers::COMMAND | Modifiers::SHIFT, vec![]),
-            None,
+        assert!(!frame(2.0, Modifiers::COMMAND, vec![copy]));
+        assert!(!frame(3.0, Modifiers::COMMAND, vec![]), "Ctrl+C held on");
+        assert!(!frame(3.1, Modifiers::NONE, vec![]));
+        assert!(!frame(3.2, Modifiers::COMMAND | Modifiers::SHIFT, vec![]));
+        assert!(
+            !frame(3.8, Modifiers::COMMAND | Modifiers::SHIFT, vec![]),
             "only a modifier held alone"
         );
     }
@@ -3112,6 +3108,42 @@ mod tests {
         app.actions.clear();
         assert!(press(&mut app, &ctx, Key::ArrowDown, Modifiers::NONE));
         assert!(app.actions.is_empty());
+    }
+
+    /// Fork (FORK.md): Alt+Up goes from the message box to the messages and
+    /// Alt+Down back, and neither switches chats from those two.
+    #[test]
+    fn alt_arrows_move_between_the_message_box_and_the_messages() {
+        let (_root, mut app, ids) = app_with_chats(2);
+        app.open_chat = Some(ids[0].clone());
+        let ctx = egui::Context::default();
+        let composer = egui::Id::unique("composer-text");
+        let list = crate::ui::conversation::messages_list_id(&ids[0]);
+        // A headless pass drops the focus of a widget it did not draw, so
+        // each press asks for it again.
+        let press_in = |app: &mut App, focus: egui::Id, key: Key| {
+            app.actions.clear();
+            ctx.memory_mut(|memory| memory.request_focus(focus));
+            press(app, &ctx, key, Modifiers::ALT)
+        };
+        assert!(!press_in(&mut app, composer, Key::ArrowUp));
+        assert_eq!(app.actions, [Action::FocusMessages]);
+        assert!(!press_in(&mut app, composer, Key::ArrowDown));
+        assert!(app.actions.is_empty(), "{:?}", app.actions);
+        assert!(!press_in(&mut app, list, Key::ArrowDown));
+        assert_eq!(app.actions, [Action::FocusComposer]);
+        assert!(!press_in(&mut app, list, Key::ArrowUp));
+        assert!(app.actions.is_empty(), "{:?}", app.actions);
+        // With neither focused, they switch chats as before.
+        app.actions.clear();
+        press(&mut app, &ctx, Key::ArrowDown, Modifiers::ALT);
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::OpenChat(id) if *id == ids[1])),
+            "{:?}",
+            app.actions
+        );
     }
 
     #[test]
