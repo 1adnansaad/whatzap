@@ -2,6 +2,7 @@
 //! refuse hosts that point at the reader's own machine or network.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -460,17 +461,45 @@ fn client(url: &reqwest::Url) -> Option<reqwest::Client> {
     builder.build().ok()
 }
 
+/// What a link the message box previews leads to.
+pub(super) enum Probe {
+    /// A page that describes itself.
+    Page(ComposedPreview),
+    /// Fork (FORK.md): a picture, video or sound of this type, which the
+    /// message box offers to attach.
+    Media(String),
+}
+
+/// The type a response says it is, lower case and without its parameters.
+fn content_type(response: &reqwest::Response) -> String {
+    response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+}
+
+/// Fork (FORK.md): whether a type is one the message box attaches from a link.
+fn is_media(mime: &str) -> bool {
+    ["image/", "video/", "audio/"]
+        .iter()
+        .any(|kind| mime.starts_with(kind))
+}
+
 /// Read the page at `url` and, if it describes itself, its picture. Only the
 /// linked site is contacted. Gives `None` on any failure or when the page says
 /// nothing; nothing about the link is logged.
-pub(super) async fn fetch(url: String) -> Option<ComposedPreview> {
+pub(super) async fn fetch(url: String) -> Option<Probe> {
     tokio::time::timeout(TOTAL_TIME, fetch_inner(url))
         .await
         .ok()
         .flatten()
 }
 
-async fn fetch_inner(url: String) -> Option<ComposedPreview> {
+async fn fetch_inner(url: String) -> Option<Probe> {
     // The preview names the address that was asked for, not where it led.
     let requested = crate::safety::preview_url(&url)?;
     let parsed = reqwest::Url::parse(&requested).ok()?;
@@ -483,18 +512,9 @@ async fn fetch_inner(url: String) -> Option<ComposedPreview> {
     if !response.status().is_success() {
         return None;
     }
-    let is_html = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value
-                .trim_start()
-                .to_ascii_lowercase()
-                .starts_with("text/html")
-        });
-    if !is_html {
-        return None;
+    let mime = content_type(&response);
+    if mime != "text/html" {
+        return is_media(&mime).then_some(Probe::Media(mime));
     }
     let base = response.url().clone();
     let (bytes, _) = read_body(response, MAX_PAGE).await?;
@@ -511,14 +531,90 @@ async fn fetch_inner(url: String) -> Option<ComposedPreview> {
         Some(image) => fetch_image(&client, image).await,
         None => None,
     };
-    Some(ComposedPreview {
+    Some(Probe::Page(ComposedPreview {
         preview: LinkPreview {
             url: requested,
             title: meta.title,
             description: meta.description,
         },
         thumbnail,
-    })
+    }))
+}
+
+/// Fork (FORK.md): the longest a link's media may take to download.
+const MEDIA_TIME: Duration = Duration::from_secs(120);
+
+/// Fork (FORK.md): downloads the picture, video or sound at `url` into
+/// `folder` for the message box to attach, through the preview's guarded
+/// client, and no larger than an attachment may be. The file is named after
+/// the link, with the extension its type calls for.
+pub(super) async fn fetch_media(url: &str, folder: &Path) -> Result<PathBuf, String> {
+    tokio::time::timeout(MEDIA_TIME, fetch_media_inner(url, folder))
+        .await
+        .unwrap_or_else(|_| Err("The download from this link took too long".to_owned()))
+}
+
+async fn fetch_media_inner(url: &str, folder: &Path) -> Result<PathBuf, String> {
+    let failed = || "Could not download the file this link names".to_owned();
+    let requested = crate::safety::preview_url(url).ok_or_else(failed)?;
+    let parsed = reqwest::Url::parse(&requested).map_err(|_| failed())?;
+    if !literal_host_allowed(&parsed) {
+        return Err(failed());
+    }
+    let client = client(&parsed).ok_or_else(failed)?;
+    let response = client.get(parsed).send().await.map_err(|_| failed())?;
+    if !response.status().is_success() {
+        return Err(format!("The link answered {}", response.status()));
+    }
+    let mime = content_type(&response);
+    if !is_media(&mime) {
+        return Err("The link no longer names a picture, video or sound".to_owned());
+    }
+    let limit = crate::model::ATTACHMENT_DOWNLOAD_LIMIT;
+    let too_large = || format!("The file is larger than {} MB", limit / (1024 * 1024));
+    if response.content_length().is_some_and(|length| length > limit) {
+        return Err(too_large());
+    }
+    let name = response
+        .url()
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .map(crate::proxy::percent_decode)
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "link".to_owned());
+    let (bytes, truncated) = read_body(response, limit as usize).await.ok_or_else(failed)?;
+    if truncated {
+        return Err(too_large());
+    }
+    let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+    let extension = super::extension_for(&mime, None);
+    let path = super::named_media_path(folder, &mime, &format!("{stem}.{extension}"))
+        .unwrap_or_else(|| folder.join(format!("link.{extension}")));
+    tokio::fs::create_dir_all(folder)
+        .await
+        .map_err(|error| error.to_string())?;
+    let path = unused_path(path);
+    tokio::fs::write(&path, bytes)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(path)
+}
+
+/// `path`, or the first of "name (2).ext", "name (3).ext" and so on that is
+/// free, so two links of the same name do not overwrite each other.
+fn unused_path(path: PathBuf) -> PathBuf {
+    if !path.exists() {
+        return path;
+    }
+    let part = |part: Option<&std::ffi::OsStr>| {
+        part.map(|part| part.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let (stem, extension) = (part(path.file_stem()), part(path.extension()));
+    (2..)
+        .map(|number| path.with_file_name(format!("{stem} ({number}).{extension}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(path)
 }
 
 async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<Vec<u8>> {
@@ -563,6 +659,17 @@ mod tests {
             "Caf\u{e9} \u{2013} M\u{dc}ller\u{2026} \u{a9} 2026 \u{c4} \u{e4}"
         );
         assert_eq!(decode("&nosuch; &AMP;"), "&nosuch; &AMP;");
+    }
+
+    #[test]
+    fn media_types_and_free_names() {
+        assert!(is_media("image/jpeg") && is_media("video/mp4") && is_media("audio/ogg"));
+        assert!(!is_media("text/html") && !is_media("application/pdf"));
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("photo.jpg");
+        assert_eq!(unused_path(path.clone()), path);
+        std::fs::write(&path, b"x").unwrap();
+        assert_eq!(unused_path(path.clone()), folder.path().join("photo (2).jpg"));
     }
 
     #[test]

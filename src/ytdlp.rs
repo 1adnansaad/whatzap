@@ -137,6 +137,8 @@ pub enum Fetch {
     },
     /// Saved in the download folder.
     Saved(PathBuf),
+    /// Fork (FORK.md): fetched into the cache for the message box to attach.
+    Fetched(PathBuf),
     /// Handed to the chat to send.
     Sent,
     Failed(String),
@@ -184,6 +186,49 @@ impl Tools {
             ToolKind::YtDlp => &mut self.ytdlp,
             ToolKind::Ffmpeg => &mut self.ffmpeg,
         }
+    }
+}
+
+/// Fork (FORK.md): the site of a link to a video page yt-dlp reads, for the
+/// message box's offer to attach it. Only links that name one video count,
+/// so a site's home page or a profile is not offered.
+pub fn video_site(url: &str) -> Option<VideoSite> {
+    let url = reqwest::Url::parse(url).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = url.host_str()?.to_ascii_lowercase();
+    let host = ["www.", "m.", "mobile.", "music."]
+        .iter()
+        .find_map(|prefix| host.strip_prefix(prefix))
+        .unwrap_or(&host)
+        .to_owned();
+    let path = url.path();
+    let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let first = segments.first().copied().unwrap_or_default();
+    let watch = path == "/watch" && url.query_pairs().any(|(key, _)| key == "v");
+    match host.as_str() {
+        "youtube.com" => (watch || (matches!(first, "shorts" | "live" | "embed") && segments.len() > 1))
+            .then_some(VideoSite::YouTube),
+        "youtu.be" => (!first.is_empty()).then_some(VideoSite::YouTube),
+        "x.com" | "twitter.com" => segments
+            .get(1)
+            .is_some_and(|part| *part == "status")
+            .then_some(VideoSite::X),
+        "instagram.com" => (matches!(first, "p" | "reel" | "reels" | "tv") && segments.len() > 1)
+            .then_some(VideoSite::Instagram),
+        "facebook.com" => (path.contains("/videos/")
+            || watch
+            || (matches!(first, "reel" | "watch") && segments.len() > 1)
+            || (first == "share" && matches!(segments.get(1), Some(&("v" | "r")))))
+        .then_some(VideoSite::Facebook),
+        "fb.watch" => (!first.is_empty()).then_some(VideoSite::Facebook),
+        "tiktok.com" => (segments.get(1) == Some(&"video") || (first == "t" && segments.len() > 1))
+            .then_some(VideoSite::TikTok),
+        "vm.tiktok.com" | "vt.tiktok.com" => (!first.is_empty()).then_some(VideoSite::TikTok),
+        "vimeo.com" => (!first.is_empty() && first.chars().all(|c| c.is_ascii_digit()))
+            .then_some(VideoSite::Link),
+        _ => None,
     }
 }
 
@@ -701,6 +746,38 @@ fn forget_old(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_to_one_video_name_their_site() {
+        for (url, site) in [
+            ("https://www.youtube.com/watch?v=abc123", VideoSite::YouTube),
+            ("https://youtu.be/abc123?t=4", VideoSite::YouTube),
+            ("https://m.youtube.com/shorts/abc123", VideoSite::YouTube),
+            ("https://x.com/someone/status/123", VideoSite::X),
+            ("https://twitter.com/someone/status/123", VideoSite::X),
+            ("https://www.instagram.com/reel/Cabc/", VideoSite::Instagram),
+            ("https://www.facebook.com/someone/videos/123/", VideoSite::Facebook),
+            ("https://fb.watch/abc/", VideoSite::Facebook),
+            ("https://www.tiktok.com/@someone/video/123", VideoSite::TikTok),
+            ("https://vm.tiktok.com/ZMabc/", VideoSite::TikTok),
+            ("https://vimeo.com/123456", VideoSite::Link),
+        ] {
+            assert_eq!(video_site(url), Some(site), "{url}");
+        }
+        for url in [
+            "https://www.youtube.com/",
+            "https://www.youtube.com/@someone",
+            "https://x.com/someone",
+            "https://www.instagram.com/someone/",
+            "https://www.facebook.com/someone",
+            "https://www.tiktok.com/@someone",
+            "https://vimeo.com/channels",
+            "https://example.com/watch?v=abc",
+            "ftp://youtu.be/abc",
+        ] {
+            assert_eq!(video_site(url), None, "{url}");
+        }
+    }
 
     #[test]
     fn links_are_told_from_searches() {
