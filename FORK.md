@@ -426,25 +426,43 @@ fastframe-ui; 2026-12-10).
   unused, so syncs do not conflict there.
 - **Cost:** none known.
 
-### Key hints while Ctrl or Alt is held
+### Key hints while Ctrl is held
 
 - **What:** holding Ctrl (Command on macOS) by itself for 0.4 s puts a key cap
   at the right end of the first nine chat rows, "Ctrl+1" to "Ctrl+9", the
-  chats those keys open; holding Alt (Option) puts "Alt+↑" and "Alt+↓" on the
-  chats beside the open one, as Alt+↑/↓ steps, wrapping round. Any key,
-  click or wheel while the modifier is held keeps the hints away until it is
-  let go, so Ctrl+C never flashes them. The modifier keys' own presses do
-  not count: crmne/egui reports them as keys (`Key::ControlLeft`), and
-  Windows repeats them while held, which kept the hints from ever showing. Not while a dialog, menu, picker or
-  recording is up, as the shortcuts themselves are not.
+  chats those keys open. Any key, click or wheel while it is held keeps the
+  hints away until it is let go, so Ctrl+C never flashes them. The modifier
+  keys' own presses do not count: crmne/egui reports them as keys
+  (`Key::ControlLeft`), and Windows repeats them while held, which kept the
+  hints from ever showing. Not while a dialog, menu, picker or recording is
+  up, as the shortcuts themselves are not. (Alt used to name the chats
+  Alt+↑/↓ opened; since Alt+↑/↓ move between the message box and the
+  messages, it shows nothing.)
 - **Why:** as Claude Desktop shows its chats' keys while Ctrl is held.
-- **Files:** `src/ui/keys.rs` (`ModifierHint`, `track_modifier_hold`, run
-  first in `handle`, `modifier_hint`, and a test), `src/ui/chats.rs`
-  (`hint_keys`, `key_hint`, drawn in `list`, and a test),
-  `docs/_guide/using-zapfast.md`.
+- **Files:** `src/ui/keys.rs` (`track_modifier_hold`, run first in `handle`,
+  `numbers_held`, and a test), `src/ui/chats.rs` (`key_hint`, drawn in
+  `list`), `docs/_guide/using-zapfast.md`.
 - **Cost:** English key names, as in the shortcuts dialog. The cap covers the
   row's time and badges while it shows. The collapsed list (Ctrl+B) and the
   search results show no hints.
+
+### Alt+↑/↓ between the message box and the messages
+
+- **What:** in a chat, Alt+↑ (Option+↑ on macOS) in the message box goes to
+  the message list, on its current message, as Alt+2 does, and Alt+↓ in the
+  list goes back to the message box. Alt+↓ in the box and Alt+↑ in the list
+  do nothing. With focus anywhere else (the chat list, search, nothing),
+  Alt+↑/↓ switch chats as upstream's do.
+- **Why:** to reach a message and come back without the mouse.
+- **Files:** `src/ui/keys.rs` (before the chat step in `handle`, a
+  `SHORTCUTS` row and its `does` arm, and
+  `alt_arrows_move_between_the_message_box_and_the_messages`), `src/demo.rs`
+  (upstream's
+  `switching_chats_by_keyboard_from_the_field_focuses_a_read_only_chats_list`
+  switches with Ctrl+Shift+] instead), `docs/_guide/using-zapfast.md`.
+- **Cost:** from the message box, upstream's Alt+↑/↓ chat switching is gone;
+  Ctrl+Shift+[ and ] (as in WhatsApp) and Ctrl+1..9 still switch from there.
+  English-only shortcut row.
 
 ### No GitHub automation from upstream
 
