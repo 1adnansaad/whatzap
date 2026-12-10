@@ -930,7 +930,9 @@ pub fn filling_screen(ctx: &egui::Context) -> bool {
 /// pixel taller than it, instead of winit's full screen. A window exactly the
 /// monitor's size lets the graphics driver take the screen over for it, which
 /// blanks the whole screen for a moment on the way in and out. The taskbar is
-/// told the window fills the screen, or it stays on top of it.
+/// told the window fills the screen, or it stays on top of it, and Windows 11
+/// is told to leave out the one-pixel border and round corners it gives every
+/// window, borderless or not, which drew a line round the screen.
 #[cfg(target_os = "windows")]
 mod borderless {
     use egui::{Pos2, Rect, Vec2, ViewportCommand, pos2, vec2};
@@ -973,6 +975,7 @@ mod borderless {
         let window = our_window().unwrap_or_default();
         if window != 0 {
             mark_full_screen(window, true);
+            frame_edge(window, false);
         }
         ctx.data_mut(|data| {
             data.insert_temp(
@@ -999,6 +1002,7 @@ mod borderless {
         };
         if restore.window != 0 {
             mark_full_screen(restore.window, false);
+            frame_edge(restore.window, true);
         }
         ctx.send_viewport_cmd(ViewportCommand::Decorations(!fastframe_titlebar::enabled()));
         ctx.send_viewport_cmd(ViewportCommand::OuterPosition(restore.position));
@@ -1054,6 +1058,44 @@ mod borderless {
             if initialized.is_ok() {
                 CoUninitialize();
             }
+        }
+    }
+
+    /// Gives `window` Windows 11's border and round corners back, or takes them
+    /// away. Windows 10 has neither and refuses both, which changes nothing.
+    fn frame_edge(window: isize, shown: bool) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::{
+            DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_COLOR_NONE,
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_DONOTROUND,
+            DwmSetWindowAttribute,
+        };
+        let window = HWND(window as *mut std::ffi::c_void);
+        let colour: u32 = if shown {
+            DWMWA_COLOR_DEFAULT
+        } else {
+            DWMWA_COLOR_NONE
+        };
+        let corners = if shown {
+            DWMWCP_DEFAULT
+        } else {
+            DWMWCP_DONOTROUND
+        };
+        // SAFETY: a window of this process, on its own thread; the values are
+        // the plain sizes DWM expects for each attribute.
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                window,
+                DWMWA_BORDER_COLOR,
+                (&raw const colour).cast(),
+                size_of::<u32>() as u32,
+            );
+            let _ = DwmSetWindowAttribute(
+                window,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const corners).cast(),
+                size_of_val(&corners) as u32,
+            );
         }
     }
 
