@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use crate::model::{PictureCrop, PictureSource};
+use crate::model::{Doodle, PictureCrop, PictureSource};
 
 /// Quality of an opaque picture written back. The send path passes a JPEG
 /// through untouched, so this is the only lossy step for one.
@@ -55,13 +55,19 @@ pub fn inspect(bytes: &[u8]) -> Result<(u32, u32), String> {
     Ok((picture.width(), picture.height()))
 }
 
-/// The picture turned by whole quarter turns clockwise, then cropped. The
-/// crop is measured in the turned picture, which is what the editor showed.
-pub fn edit(bytes: &[u8], crop: PictureCrop, turns: u8) -> Result<Edited, String> {
+/// The picture with its doodles drawn, turned by whole quarter turns
+/// clockwise, then cropped. The crop is measured in the turned picture, which
+/// is what the editor showed.
+pub fn edit(
+    bytes: &[u8],
+    crop: PictureCrop,
+    turns: u8,
+    doodles: &[Doodle],
+) -> Result<Edited, String> {
     let picture = image::load_from_memory(bytes)
         .map_err(|error| format!("This picture could not be read: {error}"))?
         .to_rgba8();
-    turned_and_cropped(picture, crop, turns)
+    turned_and_cropped(picture, crop, turns, doodles)
 }
 
 /// The same for a pasted picture, which has no file to read back.
@@ -71,10 +77,11 @@ pub fn edit_pasted(
     height: u32,
     crop: PictureCrop,
     turns: u8,
+    doodles: &[Doodle],
 ) -> Result<Edited, String> {
     let picture = image::RgbaImage::from_raw(width.max(1), height.max(1), rgba.to_vec())
         .ok_or_else(|| "This picture could not be read".to_owned())?;
-    turned_and_cropped(picture, crop, turns)
+    turned_and_cropped(picture, crop, turns, doodles)
 }
 
 /// Turns and crops a staged picture, writes the result in `dir` beside the
@@ -86,13 +93,14 @@ pub fn write(
     height: u32,
     crop: PictureCrop,
     turns: u8,
+    doodles: &[Doodle],
     dir: &Path,
 ) -> Result<PathBuf, String> {
     let picture = match source {
         PictureSource::File(path) => std::fs::read(path)
             .map_err(|error| error.to_string())
-            .and_then(|bytes| edit(&bytes, crop, turns)),
-        PictureSource::Pasted(rgba) => edit_pasted(rgba, width, height, crop, turns),
+            .and_then(|bytes| edit(&bytes, crop, turns, doodles)),
+        PictureSource::Pasted(rgba) => edit_pasted(rgba, width, height, crop, turns, doodles),
     }?;
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     let name = super::sticker_store::content_hash(&picture.bytes);
@@ -101,12 +109,14 @@ pub fn write(
     Ok(path)
 }
 
-/// Turns the picture, keeps the region, and writes it out.
+/// Draws on the picture, turns it, keeps the region, and writes it out.
 fn turned_and_cropped(
-    picture: image::RgbaImage,
+    mut picture: image::RgbaImage,
     crop: PictureCrop,
     turns: u8,
+    doodles: &[Doodle],
 ) -> Result<Edited, String> {
+    paint_doodles(&mut picture, doodles);
     let picture = match turns % 4 {
         1 => image::imageops::rotate90(&picture),
         2 => image::imageops::rotate180(&picture),
@@ -118,6 +128,84 @@ fn turned_and_cropped(
     let kept =
         image::imageops::crop_imm(&picture, crop.x, crop.y, crop.width, crop.height).to_image();
     encode(&kept)
+}
+
+/// Fork (FORK.md): paints the lines drawn in the editor onto the picture, in
+/// its own pixels, each with soft edges and as one coat, so where a line
+/// crosses itself is no darker.
+fn paint_doodles(picture: &mut image::RgbaImage, doodles: &[Doodle]) {
+    let (width, height) = picture.dimensions();
+    for doodle in doodles {
+        let Some(&first) = doodle.points.first() else {
+            continue;
+        };
+        let radius = (doodle.width / 2.0).max(0.5);
+        let reach = radius + 1.0;
+        let (mut low, mut high) = (first, first);
+        for point in &doodle.points {
+            low = [low[0].min(point[0]), low[1].min(point[1])];
+            high = [high[0].max(point[0]), high[1].max(point[1])];
+        }
+        // The pixels the line can touch, inside the picture.
+        let span = |low: f32, high: f32, size: u32| {
+            let start = (low - reach).floor().clamp(0.0, size as f32) as u32;
+            let end = (high + reach).ceil().clamp(0.0, size as f32) as u32;
+            start..end
+        };
+        let (xs, ys) = (span(low[0], high[0], width), span(low[1], high[1], height));
+        if xs.is_empty() || ys.is_empty() {
+            continue;
+        }
+        let stride = (xs.end - xs.start) as usize;
+        let mut cover = vec![0u8; stride * (ys.end - ys.start) as usize];
+        // A single tap is a dot: a segment from the point to itself.
+        let pairs: Vec<[[f32; 2]; 2]> = if doodle.points.len() == 1 {
+            vec![[first, first]]
+        } else {
+            doodle.points.windows(2).map(|pair| [pair[0], pair[1]]).collect()
+        };
+        for [from, to] in pairs {
+            let near_x = span(from[0].min(to[0]), from[0].max(to[0]), width);
+            let near_y = span(from[1].min(to[1]), from[1].max(to[1]), height);
+            for y in near_y {
+                for x in near_x.clone() {
+                    let away = distance([x as f32 + 0.5, y as f32 + 0.5], from, to);
+                    let covered = ((radius + 0.5 - away).clamp(0.0, 1.0) * 255.0) as u8;
+                    let at = (y - ys.start) as usize * stride + (x - xs.start) as usize;
+                    cover[at] = cover[at].max(covered);
+                }
+            }
+        }
+        let [red, green, blue, alpha] = doodle.color;
+        for y in ys.clone() {
+            for x in xs.clone() {
+                let at = (y - ys.start) as usize * stride + (x - xs.start) as usize;
+                let amount = f32::from(cover[at]) / 255.0 * f32::from(alpha) / 255.0;
+                if amount == 0.0 {
+                    continue;
+                }
+                let pixel = picture.get_pixel_mut(x, y);
+                for (channel, value) in pixel.0.iter_mut().zip([red, green, blue, u8::MAX]) {
+                    *channel = (f32::from(value) * amount + f32::from(*channel) * (1.0 - amount))
+                        .round() as u8;
+                }
+            }
+        }
+    }
+}
+
+/// How far `point` is from the segment between `from` and `to`.
+fn distance(point: [f32; 2], from: [f32; 2], to: [f32; 2]) -> f32 {
+    let along = [to[0] - from[0], to[1] - from[1]];
+    let length = along[0] * along[0] + along[1] * along[1];
+    let t = if length == 0.0 {
+        0.0
+    } else {
+        (((point[0] - from[0]) * along[0] + (point[1] - from[1]) * along[1]) / length)
+            .clamp(0.0, 1.0)
+    };
+    let nearest = [from[0] + t * along[0], from[1] + t * along[1]];
+    ((point[0] - nearest[0]).powi(2) + (point[1] - nearest[1]).powi(2)).sqrt()
 }
 
 /// Writes the picture as a PNG when any of it is see-through, so the crop
@@ -158,6 +246,54 @@ fn encode(picture: &image::RgbaImage) -> Result<Edited, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fork (FORK.md): a doodle lands on the source's pixels before the turn,
+    /// so it stays on what it was drawn over, with soft edges.
+    #[test]
+    fn doodles_are_painted_before_the_turn() {
+        let red = Doodle {
+            color: [255, 0, 0, 255],
+            width: 2.0,
+            points: vec![[0.0, 1.0], [4.0, 1.0]],
+        };
+        let mut picture = image::RgbaImage::from_pixel(4, 2, image::Rgba([0, 0, 255, 255]));
+        paint_doodles(&mut picture, std::slice::from_ref(&red));
+        assert_eq!(picture.get_pixel(2, 0).0, [255, 0, 0, 255], "on the line");
+        assert_eq!(picture.get_pixel(2, 1).0, [255, 0, 0, 255], "on the line");
+        let dot = Doodle {
+            points: vec![[1.0, 1.0]],
+            width: 1.0,
+            ..red.clone()
+        };
+        let mut picture = image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 255, 255]));
+        paint_doodles(&mut picture, &[dot]);
+        assert_eq!(picture.get_pixel(3, 3).0, [0, 0, 255, 255], "away from the dot");
+        let soft = picture.get_pixel(1, 1).0;
+        assert!(soft[0] > 0 && soft[2] > 0, "a soft edge: {soft:?}");
+        // Turned a quarter clockwise, the top row of a 4x2 picture becomes the
+        // right column of a 2x4 one.
+        let top = Doodle {
+            points: vec![[0.0, 0.5], [4.0, 0.5]],
+            width: 1.0,
+            ..red
+        };
+        // One see-through pixel, under no line, keeps it a lossless PNG.
+        let png = {
+            let mut source = image::RgbaImage::from_pixel(4, 2, image::Rgba([0, 0, 255, 255]));
+            source.put_pixel(0, 1, image::Rgba([0, 0, 0, 0]));
+            let mut bytes = Vec::new();
+            source
+                .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+                .unwrap();
+            bytes
+        };
+        let edited = edit(&png, PictureCrop::full(2, 4), 1, &[top]).expect("edits");
+        assert_eq!(edited.extension, "png");
+        let turned = image::load_from_memory(&edited.bytes).unwrap().to_rgba8();
+        assert_eq!(turned.dimensions(), (2, 4));
+        assert_eq!(turned.get_pixel(1, 2).0, [255, 0, 0, 255], "the right column");
+        assert_eq!(turned.get_pixel(0, 2).0, [0, 0, 255, 255], "the left one");
+    }
 
     /// Both orientations are bounded, alpha is retained, and malformed buffers are refused.
     #[test]
@@ -241,6 +377,7 @@ mod tests {
                 height: 120,
             },
             0,
+            &[],
         )
         .expect("edits");
         assert_eq!(decoded(&bytes).dimensions(), (200, 120));
@@ -248,7 +385,7 @@ mod tests {
 
     #[test]
     fn a_quarter_turn_clockwise_moves_the_top_left_to_the_top_right() {
-        let bytes = edit(&png(4, 2), PictureCrop::full(2, 4), 1).expect("edits");
+        let bytes = edit(&png(4, 2), PictureCrop::full(2, 4), 1, &[]).expect("edits");
         let picture = decoded(&bytes);
         assert_eq!(picture.dimensions(), (2, 4));
         // The red corner started top-left of a wide picture, so turning
@@ -278,6 +415,7 @@ mod tests {
                 height: 2,
             },
             1,
+            &[],
         )
         .expect("edits");
         let picture = decoded(&bytes);
@@ -304,7 +442,7 @@ mod tests {
                 image::ExtendedColorType::Rgba8,
             )
             .expect("encodes");
-        let edited = edit(&source, PictureCrop::full(8, 8), 0).expect("edits");
+        let edited = edit(&source, PictureCrop::full(8, 8), 0, &[]).expect("edits");
         assert_eq!(edited.extension, "png");
         let picture = decoded(&edited);
         assert_eq!(picture.get_pixel(2, 2)[3], 0);
@@ -313,7 +451,7 @@ mod tests {
 
     #[test]
     fn an_opaque_picture_is_written_as_a_jpeg() {
-        let edited = edit(&png(8, 8), PictureCrop::full(8, 8), 0).expect("edits");
+        let edited = edit(&png(8, 8), PictureCrop::full(8, 8), 0, &[]).expect("edits");
         assert_eq!(edited.extension, "jpg");
     }
 
@@ -323,7 +461,7 @@ mod tests {
         let (width, height) = (4u32, 2u32);
         let mut rgba = [0u8, 0, 255, 255].repeat((width * height) as usize);
         rgba[..4].copy_from_slice(&[255, 0, 0, 255]);
-        let bytes = edit_pasted(&rgba, width, height, PictureCrop::full(2, 4), 1).expect("edits");
+        let bytes = edit_pasted(&rgba, width, height, PictureCrop::full(2, 4), 1, &[]).expect("edits");
         let picture = decoded(&bytes);
         assert_eq!(picture.dimensions(), (2, 4));
         let top_right = picture.get_pixel(1, 0);
@@ -335,7 +473,7 @@ mod tests {
 
     #[test]
     fn a_pasted_picture_that_is_not_rgba_is_refused() {
-        assert!(edit_pasted(&[0, 0, 0], 4, 4, PictureCrop::full(4, 4), 0).is_err());
+        assert!(edit_pasted(&[0, 0, 0], 4, 4, PictureCrop::full(4, 4), 0, &[]).is_err());
     }
 
     #[test]
@@ -356,6 +494,7 @@ mod tests {
             600,
             crop,
             0,
+            &[],
             &dir,
         )
         .expect("writes the crop");
@@ -367,11 +506,11 @@ mod tests {
         // The same crop of the same picture lands on the same name, so a
         // second look at it writes nothing new.
         let again =
-            write(&PictureSource::File(source), 800, 600, crop, 0, &dir).expect("writes it again");
+            write(&PictureSource::File(source), 800, 600, crop, 0, &[], &dir).expect("writes it again");
         assert_eq!(again, written);
         // A pasted picture goes the same way, from the pixels it was given.
         let pasted = std::sync::Arc::new([0u8, 0, 255, 255].repeat(800 * 600));
-        let pasted = write(&PictureSource::Pasted(pasted), 800, 600, crop, 0, &dir)
+        let pasted = write(&PictureSource::Pasted(pasted), 800, 600, crop, 0, &[], &dir)
             .expect("writes the pasted crop");
         assert_eq!(read(&pasted).dimensions(), (200, 120));
     }
@@ -390,6 +529,7 @@ mod tests {
             4,
             PictureCrop::full(4, 4),
             0,
+            &[],
             &dir,
         )
         .expect_err("refuses");

@@ -372,6 +372,36 @@ fastframe-ui; 2026-12-10).
   (from the picker's tab) or the attach fails with its message. A fetch
   cannot be cancelled.
 
+### Draw on a picture before sending it
+
+- **What:** the picture editor (Edit picture, and the cropper a pasted
+  picture or camera photo opens in) has a pencil at the left of its bottom
+  bar. With it down, six colours and Undo show beside it, the crop's frame
+  stays put, and a drag over the picture draws a line about 5 points wide
+  on screen. Lines are kept in the source picture's own pixels before any
+  turn (`model::Doodle`, `PictureEdit::doodles`, `PictureOrigin::doodles`),
+  so turning and cropping keep them on what they were drawn over and the
+  editor reopens with them; Reset clears them. When the edit is kept,
+  `Command::ApplyPictureEdit` carries them and the worker paints each line
+  into the source with soft edges, as one coat, before it turns and crops
+  (`picture_edit::paint_doodles`).
+- **Why:** mark up a picture before sending it, as WhatsApp's own editor
+  allows.
+- **Files:** `src/model.rs` (`Doodle`, the two fields, `reset`),
+  `src/ui/image_editor.rs` (`PEN_COLOURS`, `PEN_WIDTH`, `pen_id`, `Place`,
+  `draw`, `paint_doodles`, `pen_controls`, `Change::Undo`, the crop's drag
+  only hovering while the pen is down), `src/backend/picture_edit.rs`
+  (`doodles` on `edit`, `edit_pasted`, `write` and `turned_and_cropped`,
+  `paint_doodles`, `distance`, a test), `src/backend.rs` and
+  `src/backend/worker.rs` (the command's field), `src/app.rs` (carried into
+  the command and the origin), `src/demo/tour/session.rs`, `src/demo.rs`
+  (`the_pen_draws_on_the_picture_being_edited`), `docs/_guide/using-zapfast.md`.
+- **Cost:** English-only labels. Pointer only: the pen, colours and Undo
+  are not in the editor's keys. No eraser, no width or text. A picture with
+  lines is written again (as a JPEG unless it has see-through parts), as a
+  crop is. Merge conflicts are likely where upstream changes the editor or
+  `PictureEdit`.
+
 ### F11 full screen
 
 - **What:** F11 toggles full screen (winit's borderless one, except on

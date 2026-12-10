@@ -1,10 +1,11 @@
-//! Crops and turns a staged picture over the whole window, before it is sent.
+//! Crops and turns a staged picture over the whole window, before it is sent,
+//! and (fork, FORK.md) draws on it.
 
 use egui::{Align, Color32, Layout, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 use super::widgets;
 use crate::app::{App, Pending};
-use crate::model::{Action, CropEdge, PictureCrop, PictureSource};
+use crate::model::{Action, CropEdge, Doodle, PictureCrop, PictureSource};
 use crate::theme::{self, Icon};
 
 /// Room left around the cropper, in points.
@@ -27,6 +28,28 @@ const KEEP: f32 = 36.0;
 enum Change {
     Reset,
     Turn { clockwise: bool },
+    /// Fork (FORK.md): takes the last line drawn away.
+    Undo,
+}
+
+/// Fork (FORK.md): the pen's colours, straight RGBA.
+const PEN_COLOURS: [[u8; 4]; 6] = [
+    [229, 57, 53, 255],
+    [253, 216, 53, 255],
+    [67, 160, 71, 255],
+    [30, 136, 229, 255],
+    [255, 255, 255, 255],
+    [33, 33, 33, 255],
+];
+
+/// Fork (FORK.md): the pen's width on screen, in points, whatever the
+/// picture's size; it is kept in the picture's pixels.
+const PEN_WIDTH: f32 = 5.0;
+
+/// Fork (FORK.md): where the editor keeps the pen's colour while it draws
+/// instead of cropping.
+pub(crate) fn pen_id() -> egui::Id {
+    egui::Id::unique("picture-editor-pen")
 }
 
 /// The cropper's layer.
@@ -81,14 +104,32 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             if let Some(id) = texture(ui, &source, pasted.as_ref(), picture.size()) {
                 paint_turned(ui, id, picture, edit.turns);
             }
+            let pen = ui.ctx().data(|data| data.get_temp::<usize>(pen_id()));
+            let place = Place {
+                picture,
+                scale,
+                turns: edit.turns,
+                width: edit.width,
+                height: edit.height,
+            };
+            if let Some(colour) = pen {
+                draw(ui, &mut edit.doodles, place, PEN_COLOURS[colour % PEN_COLOURS.len()]);
+            }
+            paint_doodles(ui, &edit.doodles, place);
             // The region is kept in the picture's pixels, so a drag is turned
-            // into pixels before it is applied.
+            // into pixels before it is applied. While the pen is up the crop
+            // stays as it is, its frame still shown.
             let moving = ui.interact(
                 to_screen(edit.crop, picture, scale),
                 ui.scope_id().with("crop-inside"),
                 // `Sense::DRAG` is not focusable: a drag needs the pointer,
-                // and a focusable area is a nameless Tab stop.
-                Sense::DRAG,
+                // and a focusable area is a nameless Tab stop. While the pen
+                // is down it only hovers, leaving the drag to the pen.
+                if pen.is_some() {
+                    Sense::hover()
+                } else {
+                    Sense::DRAG
+                },
             );
             if moving.dragged() {
                 let delta = moving.drag_delta() / scale;
@@ -100,7 +141,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     tall,
                 );
             }
-            for (edge, at) in handles(to_screen(edit.crop, picture, scale)) {
+            for (edge, at) in handles(to_screen(edit.crop, picture, scale))
+                .into_iter()
+                .filter(|_| pen.is_none())
+            {
                 let grip = Rect::from_center_size(at, Vec2::splat(GRIP));
                 let response = ui
                     .interact(
@@ -193,14 +237,167 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                 },
             );
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(bottom)
+                    .layout(Layout::left_to_right(Align::Center)),
+                |ui| {
+                    if pen_controls(ui, palette, pen, !edit.doodles.is_empty()) {
+                        change = Some(Change::Undo);
+                    }
+                },
+            );
         });
     match change {
         Some(Change::Reset) => edit = edit.reset(),
         Some(Change::Turn { clockwise }) => edit = edit.turned(clockwise),
+        Some(Change::Undo) => {
+            edit.doodles.pop();
+        }
         None => {}
     }
     app.picture_edit = Some(edit);
     app.actions.extend(actions);
+}
+
+/// Fork (FORK.md): where the picture is drawn, to turn a point between the
+/// screen and the source picture's own pixels.
+#[derive(Clone, Copy)]
+struct Place {
+    picture: Rect,
+    scale: f32,
+    turns: u8,
+    /// The source's own size, before any turn.
+    width: u32,
+    height: u32,
+}
+
+impl Place {
+    /// The source pixel under `pos`, inside the picture.
+    fn to_source(self, pos: Pos2) -> [f32; 2] {
+        let shown = (pos - self.picture.min) / self.scale;
+        let (width, height) = (self.width as f32, self.height as f32);
+        let [x, y] = match self.turns % 4 {
+            1 => [shown.y, height - shown.x],
+            2 => [width - shown.x, height - shown.y],
+            3 => [width - shown.y, shown.x],
+            _ => [shown.x, shown.y],
+        };
+        [x.clamp(0.0, width), y.clamp(0.0, height)]
+    }
+
+    /// Where a source pixel is drawn on screen.
+    fn to_screen(self, point: [f32; 2]) -> Pos2 {
+        let (width, height) = (self.width as f32, self.height as f32);
+        let [x, y] = point;
+        let [shown_x, shown_y] = match self.turns % 4 {
+            1 => [height - y, x],
+            2 => [width - x, height - y],
+            3 => [y, width - x],
+            _ => [x, y],
+        };
+        self.picture.min + vec2(shown_x, shown_y) * self.scale
+    }
+}
+
+/// Fork (FORK.md): a drag over the picture draws a line in `colour`, kept in
+/// the source's pixels.
+fn draw(ui: &mut egui::Ui, doodles: &mut Vec<Doodle>, place: Place, colour: [u8; 4]) {
+    let canvas = ui
+        .interact(place.picture, ui.scope_id().with("doodle"), Sense::DRAG)
+        .on_hover_cursor(egui::CursorIcon::Crosshair);
+    let Some(pos) = canvas.interact_pointer_pos() else {
+        return;
+    };
+    let here = place.to_source(pos);
+    if canvas.drag_started() {
+        // The line starts where the button went down, not where the drag
+        // was first noticed.
+        let start = ui
+            .input(|input| input.pointer.press_origin())
+            .map_or(here, |origin| place.to_source(origin));
+        doodles.push(Doodle {
+            color: colour,
+            width: PEN_WIDTH / place.scale,
+            points: vec![start, here],
+        });
+    } else if canvas.dragged()
+        && let Some(doodle) = doodles.last_mut()
+    {
+        let far = doodle.points.last().is_none_or(|last| {
+            (last[0] - here[0]).hypot(last[1] - here[1]) * place.scale >= 2.0
+        });
+        if far {
+            doodle.points.push(here);
+        }
+    }
+}
+
+/// Fork (FORK.md): the lines drawn so far, over the picture.
+fn paint_doodles(ui: &egui::Ui, doodles: &[Doodle], place: Place) {
+    for doodle in doodles {
+        let [red, green, blue, alpha] = doodle.color;
+        let colour = Color32::from_rgba_unmultiplied(red, green, blue, alpha);
+        let width = doodle.width * place.scale;
+        let points: Vec<Pos2> = doodle.points.iter().map(|point| place.to_screen(*point)).collect();
+        // Round ends, as the sent picture has.
+        for end in [points.first(), points.last()].into_iter().flatten() {
+            ui.painter().circle_filled(*end, width / 2.0, colour);
+        }
+        if points.len() > 1 {
+            ui.painter()
+                .add(egui::Shape::line(points, Stroke::new(width, colour)));
+        }
+    }
+}
+
+/// Fork (FORK.md): the pen's button, and while it draws its colours and
+/// Undo, at the left of the bar under the picture. Answers whether Undo was
+/// pressed.
+fn pen_controls(
+    ui: &mut egui::Ui,
+    palette: theme::Palette,
+    pen: Option<usize>,
+    drawn: bool,
+) -> bool {
+    let toggle = if pen.is_some() { "Stop drawing" } else { "Draw" };
+    let colour = if pen.is_some() {
+        palette.accent
+    } else {
+        palette.secondary
+    };
+    if theme::icon_button(ui, Icon::Pencil, 18.0, colour, palette.text, toggle).clicked() {
+        ui.ctx().data_mut(|data| {
+            if pen.is_some() {
+                data.remove::<usize>(pen_id());
+            } else {
+                data.insert_temp(pen_id(), 0usize);
+            }
+        });
+    }
+    let Some(chosen) = pen else {
+        return false;
+    };
+    ui.add_space(8.0);
+    for (index, [red, green, blue, alpha]) in PEN_COLOURS.into_iter().enumerate() {
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+        let fill = Color32::from_rgba_unmultiplied(red, green, blue, alpha);
+        ui.painter().circle_filled(rect.center(), 9.0, fill);
+        ui.painter()
+            .circle_stroke(rect.center(), 9.0, Stroke::new(1.0, palette.outline));
+        if index == chosen {
+            ui.painter()
+                .circle_stroke(rect.center(), 11.5, Stroke::new(2.0, palette.accent));
+        }
+        if response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            ui.ctx().data_mut(|data| data.insert_temp(pen_id(), index));
+        }
+    }
+    ui.add_space(8.0);
+    drawn && theme::pill_button(ui, &palette, "Undo", false).clicked()
 }
 
 /// The largest rectangle of `shape`'s proportions centred in `room`.
