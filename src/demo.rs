@@ -8435,6 +8435,30 @@ mod tests {
         );
     }
 
+    /// Fork (FORK.md): a link to a video on a site yt-dlp reads is offered
+    /// as the path strip offers a file, and Tab takes it, leaving the rest
+    /// of the text as the caption.
+    #[test]
+    fn tab_attaches_the_video_a_link_names() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        app.composer = "Watch https://youtu.be/abc123 tonight".into();
+        app.focus_composer = true;
+        render(&mut app, &ctx);
+        let field = egui::Id::unique("composer-text");
+        assert!(ctx.memory(|memory| memory.has_focus(field)));
+        press_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE);
+        assert_eq!(app.link_attach.len(), 1, "the video is being fetched");
+        assert!(app.link_attach[0].video);
+        assert!(!app.composer.contains("youtu.be"), "{:?}", app.composer);
+        assert!(app.composer.contains("Watch") && app.composer.contains("tonight"));
+        assert!(
+            ctx.memory(|memory| memory.has_focus(field)),
+            "the field keeps focus"
+        );
+    }
+
     /// Ctrl+Shift+] is keyboard navigation even straight after launch, before
     /// any Tab: into a chat without a message field it lands on the chat's
     /// message list, not on nothing. (Alt+Down from the field goes nowhere

@@ -290,7 +290,8 @@ video is open.
 **+** > **Paste file path** attaches the files whose full paths are on the
 clipboard as text, one per line, such as Windows Explorer's **Copy as path**.
 When the message names a file by its full path, typed or pasted, quoted or
-among other words, a strip above it offers **Attach** (or press Tab): the file
+among other words, a strip above it offers **Attach** (or press Tab, shown
+beside the button while you type): the file
 is attached and its path taken out of the text, which stays as the caption. The
 **×** keeps the path as text. A path can be written as any system writes one:
 `C:\Users\me\a.pdf` or `C:/Users/me/a.pdf`, in double, single, back or curly
@@ -299,6 +300,14 @@ quotes, a `file:///` link, `~/a.pdf`, with a variable such as
 `\\?\C:\…` long path, Git Bash's `/c/Users/…` (and Cygwin's and WSL's) on
 Windows, and a shell's `a\ b.pdf` elsewhere. Folders and network paths
 (`\\server\share`) are not attached.
+A link in the message to one video on YouTube, X, Instagram, Facebook, TikTok
+or Vimeo gets the same strip: **Attach** (or Tab) takes the link out of the
+text and fetches the video through yt-dlp (see the picker's yt-dlp tab), with
+its progress above the message field; it is then attached in that chat, even
+if you have moved to another one meanwhile. A link that leads straight to a
+picture, video or sound (found while the link's preview is made, so not when
+your phone has link previews turned off) is offered the same way and
+downloaded directly, up to 64 MB.
 Staged files open a review area below the chat header. The selected photo
 is shown large and fitted whole; other files show their name and size. A
 picture with a side past the largest texture the graphics card takes (4096

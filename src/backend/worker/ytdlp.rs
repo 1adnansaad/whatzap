@@ -5,6 +5,16 @@
 use super::*;
 use crate::ytdlp::{Fetch, Tool, ToolKind};
 
+/// What a fetched video is for.
+pub(super) enum WebVideoUse {
+    /// Sent to the chat, with the reply that was open.
+    Send(ChatId, Option<crate::model::ReplyTarget>),
+    /// Saved in the download folder.
+    Save,
+    /// Fork (FORK.md): attached in the message box that asked for it.
+    Attach,
+}
+
 impl Worker {
     /// Reports which tools can run, after downloading one if asked. A yt-dlp
     /// downloaded here then gets its weekly update.
@@ -44,15 +54,11 @@ impl Worker {
         });
     }
 
-    /// Fetches the video, reporting its progress to its card. With a chat it
-    /// is then sent as the composer sends a file, which checks the reply and
-    /// the connection when it goes; without one it is copied to the download
-    /// folder.
-    pub(super) fn fetch_web_video(
-        &mut self,
-        url: String,
-        send: Option<(ChatId, Option<crate::model::ReplyTarget>)>,
-    ) {
+    /// Fetches the video, reporting its progress to its card. Sent, it goes
+    /// as the composer sends a file, which checks the reply and the
+    /// connection when it goes; saved, it is copied to the download folder;
+    /// for the message box (fork, FORK.md), it stays in the cache to attach.
+    pub(super) fn fetch_web_video(&mut self, url: String, then: WebVideoUse) {
         let commands = self.commands.clone();
         let dir = self.dirs.tools_dir();
         let into = self.dirs.cache.join("yt-dlp").join("videos");
@@ -73,16 +79,17 @@ impl Worker {
                 };
                 let _ = commands.send(Command::YtDlpReport(Box::new(event)));
             };
-            let sending = send.is_some();
+            let sending = matches!(then, WebVideoUse::Send(..));
             let fetched = crate::ytdlp::download(&dir, &url, &into, |fraction| {
                 report(Fetch::Running {
                     send: sending,
                     fraction: Some(fraction),
                 })
             });
-            let fetch = match (fetched, send) {
+            let fetch = match (fetched, then) {
                 (Err(error), _) => Fetch::Failed(error),
-                (Ok(path), Some((chat, quoting))) => {
+                (Ok(path), WebVideoUse::Attach) => Fetch::Fetched(path),
+                (Ok(path), WebVideoUse::Send(chat, quoting)) => {
                     let _ = commands.send(Command::SendFiles {
                         chat,
                         paths: vec![path],
@@ -94,7 +101,9 @@ impl Worker {
                     });
                     Fetch::Sent
                 }
-                (Ok(path), None) => save(&path, &folder).map_or_else(Fetch::Failed, Fetch::Saved),
+                (Ok(path), WebVideoUse::Save) => {
+                    save(&path, &folder).map_or_else(Fetch::Failed, Fetch::Saved)
+                }
             };
             report(fetch);
         });

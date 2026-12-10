@@ -1759,6 +1759,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 return;
             }
             path_suggestion_strip(app, ui);
+            link_fetch_strip(app, ui);
+            link_offer_strip(app, ui);
             emoji_suggestions(app, ui, id);
             mention_picker(app, ui, chat, id);
             // `consume_key(NONE, Enter)` also matches Shift+Enter. Check the
@@ -2647,10 +2649,10 @@ pub(crate) fn tab_attaches_paths(ctx: &egui::Context) -> bool {
 }
 
 /// Offers to attach the files the composer's text names by their full paths
-/// (Explorer's "Copy as path", or typed), as the link preview offers a link's
-/// card: Attach (or Tab) stages them and takes their paths out of the text,
-/// which stays as the caption; × keeps them as text. The text is scanned only
-/// when it changes.
+/// (Explorer's "Copy as path", or typed), in an `offer_strip`: Attach (or
+/// Tab) stages them and takes their paths out of the text, which stays as
+/// the caption; × keeps them as text. The text is scanned only when it
+/// changes.
 fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
     let id = egui::Id::unique("composer-paths");
     let mut scan: PathScan = ui.ctx().data(|data| data.get_temp(id)).unwrap_or_default();
@@ -2674,6 +2676,46 @@ fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
         ui.ctx().data_mut(|data| data.insert_temp(id, scan));
         return;
     }
+    let label = match offered.as_slice() {
+        [(_, path)] => format!(
+            "Attach {}?",
+            path.file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+        ),
+        _ => format!("Attach {} files?", offered.len()),
+    };
+    match offer_strip(app, ui, Icon::FileText, &label) {
+        Offer::Attach => {
+            // The paths only named the files; the rest is the caption.
+            let ranges: Vec<_> = offered.iter().map(|(range, _)| range.clone()).collect();
+            app.composer = crate::app::without_paths(&app.composer, &ranges);
+            app.actions.push(Action::SendFiles(
+                offered.iter().map(|(_, path)| path.clone()).collect(),
+            ));
+        }
+        Offer::Decline => scan
+            .kept
+            .extend(offered.iter().map(|(_, path)| path.clone())),
+        Offer::Shown => {}
+    }
+    ui.ctx().data_mut(|data| data.insert_temp(id, scan));
+}
+
+/// Fork (FORK.md): what the reader did with an offer above the message box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Offer {
+    Shown,
+    Attach,
+    /// ×: keep it as text.
+    Decline,
+}
+
+/// Fork (FORK.md): a strip above the message box offering to attach what
+/// `label` names, as the link preview offers a link's card: Attach, or Tab
+/// while the box has focus (its key cap shows then), and × to keep it as
+/// text. The first strip drawn takes the frame's Tab.
+fn offer_strip(app: &App, ui: &mut egui::Ui, icon: Icon, label: &str) -> Offer {
     let palette = app.palette;
     let focused = ui.memory(|memory| memory.has_focus(composer_id()));
     if focused {
@@ -2689,23 +2731,16 @@ fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
         // egui has already chosen to move focus on; the composer keeps it.
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
-    let label = match offered.as_slice() {
-        [(_, path)] => format!(
-            "Attach {}?",
-            path.file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy()
-        ),
-        _ => format!("Attach {} files?", offered.len()),
-    };
+    let mut offer = if tab { Offer::Attach } else { Offer::Shown };
     widgets::raised(ui, &palette, strip_frame(&palette), |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            theme::icon(ui, Icon::FileText, 16.0, palette.accent);
-            let buttons = theme::soft_button_width(ui, "Attach", true) + 40.0;
+            theme::icon(ui, icon, 16.0, palette.accent);
+            let cap = if focused { 36.0 } else { 0.0 };
+            let buttons = theme::soft_button_width(ui, "Attach", true) + 40.0 + cap;
             ui.scope(|ui| {
                 ui.set_max_width((ui.available_width() - buttons).max(0.0));
-                widgets::rich_text(ui, &label, theme::semibold(12.5), palette.accent);
+                widgets::rich_text(ui, label, theme::semibold(12.5), palette.accent);
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::icon_button(
@@ -2718,26 +2753,143 @@ fn path_suggestion_strip(app: &mut App, ui: &mut egui::Ui) {
                 )
                 .clicked()
                 {
-                    scan.kept
-                        .extend(offered.iter().map(|(_, path)| path.clone()));
+                    offer = Offer::Decline;
                 }
                 if theme::soft_button(ui, &palette, Some(Icon::Paperclip), "Attach", true)
                     .on_hover_text("Attach (Tab)")
                     .clicked()
-                    || tab
                 {
-                    // The paths only named the files; the rest is the caption.
-                    let ranges: Vec<_> = offered.iter().map(|(range, _)| range.clone()).collect();
-                    app.composer = crate::app::without_paths(&app.composer, &ranges);
-                    app.actions.push(Action::SendFiles(
-                        offered.iter().map(|(_, path)| path.clone()).collect(),
-                    ));
+                    offer = Offer::Attach;
+                }
+                if focused {
+                    key_cap(ui, &palette, "Tab");
                 }
             });
         });
     });
-    ui.ctx().data_mut(|data| data.insert_temp(id, scan));
     strip_gap(ui);
+    offer
+}
+
+/// Fork (FORK.md): a key's name in a small cap, as the chat list's hints
+/// draw it, saying which key does what the control beside it does.
+fn key_cap(ui: &mut egui::Ui, palette: &Palette, key: &str) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(key.to_owned(), theme::semibold(11.0), palette.secondary);
+    let (rect, _) = ui.allocate_exact_size(galley.size() + vec2(10.0, 6.0), Sense::hover());
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(5),
+        palette.surface,
+        Stroke::new(1.0, palette.outline),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, palette.secondary);
+}
+
+/// Fork (FORK.md): offers to attach what the message box's first link names:
+/// a video on a site yt-dlp reads (fetched through it), or a picture, video
+/// or sound the link preview found the link to lead to. Attach takes the
+/// link out of the text, which stays as the caption, and fetches it; × keeps
+/// it as text.
+fn link_offer_strip(app: &mut App, ui: &mut egui::Ui) {
+    let id = egui::Id::unique("composer-link-offer");
+    let Some(chat) = app.open_chat.clone() else {
+        return;
+    };
+    let Some(url) = crate::safety::first_link(&app.composer) else {
+        return;
+    };
+    let account = app.account().id.clone();
+    let kept = ui
+        .ctx()
+        .data(|data| data.get_temp::<(ChatId, String)>(id))
+        .is_some_and(|kept| kept == (chat.clone(), url.clone()));
+    let fetching = app
+        .link_attach
+        .iter()
+        .any(|asked| asked.url == url && asked.chat == chat && asked.account == account);
+    if kept || fetching || app.editing.is_some() {
+        return;
+    }
+    let offer = if let Some(site) = crate::ytdlp::video_site(&url) {
+        let from = match site {
+            crate::ytdlp::VideoSite::Link => reqwest::Url::parse(&url)
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_owned))
+                .unwrap_or_default(),
+            site => site.label().to_owned(),
+        };
+        Some((true, Icon::Play, format!("Attach the video from {from}?")))
+    } else {
+        app.link_media
+            .as_ref()
+            .filter(|media| media.account == account && media.chat == chat && media.url == url)
+            .map(|media| {
+                let (icon, what) = match media.mime.split('/').next() {
+                    Some("image") => (Icon::Image, "picture"),
+                    Some("video") => (Icon::Play, "video"),
+                    _ => (Icon::FileText, "sound"),
+                };
+                (false, icon, format!("Attach the {what} this link leads to?"))
+            })
+    };
+    let Some((video, icon, label)) = offer else {
+        return;
+    };
+    match offer_strip(app, ui, icon, &label) {
+        Offer::Attach => {
+            if let Some(start) = app.composer.find(&url) {
+                app.composer = crate::app::without_paths(&app.composer, &[start..start + url.len()]);
+            }
+            app.actions.push(Action::AttachLink { url, video });
+        }
+        Offer::Decline => ui.ctx().data_mut(|data| {
+            data.insert_temp(id, (chat, url));
+        }),
+        Offer::Shown => {}
+    }
+}
+
+/// Fork (FORK.md): what the open chat's message box is fetching from links,
+/// with yt-dlp's progress for a video.
+fn link_fetch_strip(app: &mut App, ui: &mut egui::Ui) {
+    let account = app.account().id.clone();
+    let Some(chat) = app.open_chat.clone() else {
+        return;
+    };
+    let lines: Vec<String> = app
+        .link_attach
+        .iter()
+        .filter(|asked| asked.account == account && asked.chat == chat)
+        .map(|asked| {
+            let fraction = match app.ytdlp.fetches.get(&asked.url) {
+                Some(crate::ytdlp::Fetch::Running {
+                    fraction: Some(fraction),
+                    ..
+                }) if asked.video => Some(*fraction),
+                _ => None,
+            };
+            let what = if asked.video { "the video" } else { "from the link" };
+            match fraction {
+                Some(fraction) => format!("Fetching {what}… {:.0}%", fraction * 100.0),
+                None => format!("Fetching {what}…"),
+            }
+        })
+        .collect();
+    let palette = app.palette;
+    for line in lines {
+        widgets::raised(ui, &palette, strip_frame(&palette), |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                theme::spinner(ui, 14.0, palette.accent);
+                widgets::rich_text(ui, &line, theme::semibold(12.5), palette.accent);
+            });
+        });
+        strip_gap(ui);
+    }
 }
 
 fn edit_strip(app: &mut App, ui: &mut egui::Ui) {

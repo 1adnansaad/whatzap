@@ -1039,6 +1039,16 @@ pub enum Command {
     SaveWebVideo {
         url: String,
     },
+    /// Fork (FORK.md): fetches a video through yt-dlp for the message box to
+    /// attach, reported as `Fetch::Fetched`.
+    AttachWebVideo {
+        url: String,
+    },
+    /// Fork (FORK.md): downloads the picture, video or sound a link names,
+    /// for the message box to attach.
+    FetchLinkMedia {
+        url: String,
+    },
     /// Loads recent and saved stickers for the picker.
     RecentStickers,
     React {
@@ -1374,6 +1384,18 @@ pub enum Event {
     LinkPreview {
         url: String,
         preview: Option<crate::model::ComposedPreview>,
+    },
+    /// Fork (FORK.md): the link the message box previews names a picture,
+    /// video or sound of this type, not a page.
+    LinkMedia {
+        url: String,
+        mime: String,
+    },
+    /// Fork (FORK.md): a link's media downloaded for the message box, or why
+    /// it was not.
+    LinkMediaFetched {
+        url: String,
+        result: Result<PathBuf, String>,
     },
     InteractiveReplyState {
         chat: ChatId,

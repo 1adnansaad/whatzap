@@ -9391,9 +9391,15 @@ impl Worker {
             Command::YtDlpTools { install } => self.ytdlp_tools(install),
             Command::FindWebVideos { query } => self.find_web_videos(query),
             Command::SendWebVideo { chat, url, quoting } => {
-                self.fetch_web_video(url, Some((chat, quoting)));
+                self.fetch_web_video(url, self::ytdlp::WebVideoUse::Send(chat, quoting));
             }
-            Command::SaveWebVideo { url } => self.fetch_web_video(url, None),
+            Command::SaveWebVideo { url } => {
+                self.fetch_web_video(url, self::ytdlp::WebVideoUse::Save);
+            }
+            Command::AttachWebVideo { url } => {
+                self.fetch_web_video(url, self::ytdlp::WebVideoUse::Attach);
+            }
+            Command::FetchLinkMedia { url } => self.fetch_link_media(url),
             Command::ReceiptsPrivacy { disabled } => {
                 self.emit(Event::ReceiptsPrivacy { disabled });
             }
@@ -10901,10 +10907,34 @@ impl Worker {
         let events = self.events.clone();
         let waker = self.waker.clone();
         self.preview_fetch = Some(tokio::spawn(async move {
-            let preview = link_preview::fetch(url.clone()).await;
+            let preview = match link_preview::fetch(url.clone()).await {
+                Some(link_preview::Probe::Page(preview)) => Some(preview),
+                // Fork (FORK.md): the message box offers to attach it.
+                Some(link_preview::Probe::Media(mime)) => {
+                    let _ = events.send(Event::LinkMedia {
+                        url: url.clone(),
+                        mime,
+                    });
+                    None
+                }
+                None => None,
+            };
             let _ = events.send(Event::LinkPreview { url, preview });
             waker.wake();
         }));
+    }
+
+    /// Fork (FORK.md): downloads what a link in the message box names, for
+    /// it to attach.
+    fn fetch_link_media(&mut self, url: String) {
+        let folder = self.dirs.media_cache_dir().join("from-links");
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        tokio::spawn(async move {
+            let result = link_preview::fetch_media(&url, &folder).await;
+            let _ = events.send(Event::LinkMediaFetched { url, result });
+            waker.wake();
+        });
     }
 
     /// Sends a spot as a location, keeping the row locally the way a phone

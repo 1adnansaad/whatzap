@@ -449,6 +449,27 @@ pub enum LinkPreviewState {
     Dismissed,
 }
 
+/// Fork (FORK.md): a link whose video or media is being fetched for the
+/// message box of a chat.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkAttach {
+    pub account: AccountId,
+    pub chat: ChatId,
+    pub url: String,
+    /// Fetched through yt-dlp, whose progress `ytdlp.fetches` keeps.
+    pub video: bool,
+}
+
+/// Fork (FORK.md): a link in a chat's message box that leads to a picture,
+/// video or sound of type `mime`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkMedia {
+    pub account: AccountId,
+    pub chat: ChatId,
+    pub url: String,
+    pub mime: String,
+}
+
 /// The composer's link that a preview would be made for.
 fn composer_link(text: &str) -> Option<String> {
     crate::safety::first_link(text).filter(|url| crate::safety::preview_url(url).is_some())
@@ -739,6 +760,12 @@ pub struct App {
     pub gif_error: Option<GifError>,
     /// The yt-dlp tab: its site, results and tools.
     pub ytdlp: crate::ytdlp::Picker,
+    /// Fork (FORK.md): links whose video or media is being fetched for a
+    /// chat's message box, oldest first.
+    pub link_attach: Vec<LinkAttach>,
+    /// Fork (FORK.md): the message box's link, when the link preview found
+    /// it leads to a picture, video or sound.
+    pub link_media: Option<LinkMedia>,
     /// The list the sticker tab shows.
     pub sticker_shelf: StickerShelf,
     /// Text in the sticker search field.
@@ -1776,6 +1803,8 @@ impl App {
             gif_pending: false,
             gif_error: None,
             ytdlp: Default::default(),
+            link_attach: Vec::new(),
+            link_media: None,
             sticker_shelf: StickerShelf::default(),
             sticker_search: String::new(),
             sticker_emojis: std::collections::HashMap::new(),
@@ -4883,8 +4912,29 @@ impl App {
                 }
             }
             Event::WebVideo { url, fetch } => {
+                // Fork (FORK.md): a video fetched for a message box goes to it.
+                match &fetch {
+                    crate::ytdlp::Fetch::Fetched(path) => self.link_fetched(&url, Ok(path.clone())),
+                    crate::ytdlp::Fetch::Failed(error) => self.link_fetched(&url, Err(error.clone())),
+                    _ => {}
+                }
                 self.ytdlp.fetches.insert(url, fetch);
             }
+            Event::LinkMedia { url, mime } => {
+                if let Some(preview) = self
+                    .composer_preview
+                    .as_ref()
+                    .filter(|asked| asked.url == url && asked.account == self.account().id)
+                {
+                    self.link_media = Some(LinkMedia {
+                        account: preview.account.clone(),
+                        chat: preview.chat.clone(),
+                        url,
+                        mime,
+                    });
+                }
+            }
+            Event::LinkMediaFetched { url, result } => self.link_fetched(&url, result),
             Event::Stickers {
                 favorites,
                 packs,
@@ -7439,6 +7489,25 @@ impl App {
         self.stage_all(paths.into_iter().map(Pending::File));
     }
 
+    /// Fork (FORK.md): files what a link fetched for a message box of this
+    /// account: attached in its chat, staged when on screen and else kept in
+    /// the chat's draft, or why it was not, as a toast.
+    fn link_fetched(&mut self, url: &str, result: Result<PathBuf, String>) {
+        let account = self.account().id.clone();
+        let Some(index) = self
+            .link_attach
+            .iter()
+            .position(|asked| asked.url == url && asked.account == account)
+        else {
+            return;
+        };
+        let asked = self.link_attach.remove(index);
+        match result {
+            Ok(path) => self.restore_attachments(&asked.chat, [Pending::File(path)], None, false),
+            Err(error) => self.toast_error(error),
+        }
+    }
+
     /// Adds files to the open chat's composer to go as documents.
     fn stage_documents(&mut self, paths: Vec<PathBuf>) {
         self.stage_all(paths.into_iter().map(Pending::Document));
@@ -9886,6 +9955,32 @@ impl App {
                     };
                     self.ytdlp.fetches.insert(video.url, fetch);
                     self.follow_outgoing();
+                }
+            }
+            Action::AttachLink { url, video } => {
+                if let Some(chat) = self.open_chat.clone() {
+                    let account = self.account().id.clone();
+                    let asked = LinkAttach {
+                        account,
+                        chat,
+                        url: url.clone(),
+                        video,
+                    };
+                    if !self.link_attach.contains(&asked) {
+                        self.link_attach.push(asked);
+                        if video {
+                            self.ytdlp.fetches.insert(
+                                url.clone(),
+                                crate::ytdlp::Fetch::Running {
+                                    send: false,
+                                    fraction: None,
+                                },
+                            );
+                            self.backend.send(Command::AttachWebVideo { url });
+                        } else {
+                            self.backend.send(Command::FetchLinkMedia { url });
+                        }
+                    }
                 }
             }
             Action::SaveWebVideo(video) => {
@@ -24479,6 +24574,70 @@ mod tests {
         assert_eq!(
             app.drafts.get(chat).map(String::as_str),
             Some("Reply fixture")
+        );
+    }
+
+    /// Fork (FORK.md): what a link names, fetched for the message box, is
+    /// staged in the chat that asked; a failure says why.
+    #[test]
+    fn a_links_video_or_media_is_attached_where_it_was_asked() {
+        use crate::ytdlp::Fetch;
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, _) = App::headless(AppDirs::under(root.path()), Settings::default());
+        let (backend, mut commands, _events) = Backend::recording_with_events();
+        app.backend = backend;
+        let ctx = egui::Context::default();
+        app.open_chat = Some("fixture@s.whatsapp.net".into());
+        let video = "https://youtu.be/abc";
+        for _ in 0..2 {
+            app.apply(
+                Action::AttachLink {
+                    url: video.into(),
+                    video: true,
+                },
+                &ctx,
+            );
+        }
+        let asked = std::iter::from_fn(|| commands.try_recv().ok())
+            .filter(|command| matches!(command, Command::AttachWebVideo { url } if url == video))
+            .count();
+        assert_eq!(asked, 1, "asked once while it is fetched");
+        let fetched = root.path().join("video.mp4");
+        std::fs::write(&fetched, b"").unwrap();
+        app.apply_backend_event(
+            Event::WebVideo {
+                url: video.into(),
+                fetch: Fetch::Fetched(fetched),
+            },
+            true,
+        );
+        assert!(app.link_attach.is_empty());
+        assert_eq!(app.pending.len(), 1, "staged in the open chat");
+
+        let picture = "https://example.com/a.jpg";
+        app.apply(
+            Action::AttachLink {
+                url: picture.into(),
+                video: false,
+            },
+            &ctx,
+        );
+        assert!(
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .any(|command| matches!(command, Command::FetchLinkMedia { url } if url == picture))
+        );
+        app.apply_backend_event(
+            Event::LinkMediaFetched {
+                url: picture.into(),
+                result: Err("The link answered 404 Not Found".into()),
+            },
+            true,
+        );
+        assert!(app.link_attach.is_empty());
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message == "The link answered 404 Not Found")
         );
     }
 

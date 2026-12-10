@@ -305,7 +305,8 @@ fastframe-ui; 2026-12-10).
   files?"), as the link preview offers a link's card: Attach, or Tab while
   the box has focus, stages the files and takes their paths out of the text,
   which stays as the caption; × keeps them as text until the box is emptied
-  or the chat changes. Paths are read however a system writes them
+  or the chat changes. While the box has focus a "Tab" key cap shows beside
+  Attach. Paths are read however a system writes them
   (`written_path`): `\` or `/`, double, single, back or curly quotes,
   `file:///` links (percent-decoded), `~`, `%VAR%`, `$VAR`, `${VAR}` and
   `$env:VAR`, `\\?\` long paths, Git Bash's, Cygwin's and WSL's `/c/…` on
@@ -332,6 +333,44 @@ fastframe-ui; 2026-12-10).
   moving focus (× first, to Tab away). The lookups run on the interface
   thread when the text changes, so a mapped drive that has gone away can
   stall a keystroke.
+
+### Attach a video or media file from a link in the message box
+
+- **What:** the strip that offers a typed or pasted path (`offer_strip`,
+  shared since) also offers the message box's first link when it names one
+  video on YouTube, X, Instagram, Facebook, TikTok or Vimeo
+  (`ytdlp::video_site`: a watch, short, status, reel, video or share link,
+  not a home page or profile), or leads straight to a picture, video or
+  sound, which the link preview's fetch now reports instead of giving up on
+  a page that is not HTML (`link_preview::Probe::Media`, `Event::LinkMedia`).
+  Attach, or Tab, takes the link out of the text, which stays as the
+  caption, and fetches it: a video through yt-dlp into its cache
+  (`Command::AttachWebVideo`, `Fetch::Fetched`), media through the preview's
+  guarded client (proxy, no local addresses, up to the 64 MB attachment
+  limit, two minutes; `Command::FetchLinkMedia` into the media cache's
+  `from-links`, named after the link with the extension its type calls
+  for). A strip shows "Fetching the video… 42%" meanwhile. The file is then
+  staged in the chat that asked (`App::link_fetched` through upstream's
+  `restore_attachments`, so another chat on screen keeps it in that chat's
+  draft); a failure toasts why. × keeps the link as text for that chat.
+- **Why:** send a video or picture from a link without saving it by hand.
+- **Files:** `src/ytdlp.rs` (`video_site`, `Fetch::Fetched`, a test),
+  `src/backend/worker/ytdlp.rs` (`WebVideoUse`), `src/backend/worker/link_preview.rs`
+  (`Probe`, `content_type`, `is_media`, `fetch_media`, `unused_path`, a
+  test), `src/backend/worker.rs` (the commands, `fetch_link_media`, and
+  `fetch_link_preview` reporting media), `src/backend.rs` (commands and
+  events), `src/model.rs` (`Action::AttachLink`), `src/app.rs`
+  (`LinkAttach`, `LinkMedia`, `link_attach`, `link_media`, `link_fetched`,
+  the action and events, a test), `src/ui/conversation.rs`
+  (`link_offer_strip`, `link_fetch_strip`, `offer_strip`, `key_cap`),
+  `src/demo.rs` (`tab_attaches_the_video_a_link_names`),
+  `docs/_guide/using-zapfast.md`, `docs/_reference/how-it-links.md`.
+- **Cost:** English-only labels. Other sites yt-dlp reads are not offered (it
+  reads too many to list; the picker's link tab still takes them). Media
+  links are found only while link previews are on, as the preview fetch
+  finds them, and not while files are staged. yt-dlp must be installed
+  (from the picker's tab) or the attach fails with its message. A fetch
+  cannot be cancelled.
 
 ### F11 full screen
 

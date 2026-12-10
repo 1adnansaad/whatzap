@@ -46,7 +46,9 @@ message, it also contacts that link's site, and whichever site the page names
 for its picture, to build a [preview](/using-zapfast/#writing). The picker's
 yt-dlp tab, only when used, runs yt-dlp, which talks to the video site you
 search or link (YouTube, X, Instagram, Facebook, TikTok, or another), and
-downloads yt-dlp and ffmpeg from GitHub when you ask it to. It has no
+downloads yt-dlp and ffmpeg from GitHub when you ask it to; attaching a video
+from a link in a message runs it the same way. Attaching the picture, video or
+sound a link leads to downloads it from that link's site. It has no
 telemetry. It also asks
 `api.github.com` once a day whether a newer release exists; you can turn this
 off in Settings. Downloading an update fetches release files from GitHub.

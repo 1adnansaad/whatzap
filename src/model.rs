@@ -3457,6 +3457,13 @@ pub enum Action {
     InstallTool(crate::ytdlp::ToolKind),
     /// Fetches a video through yt-dlp and sends it to the open chat.
     SendWebVideo(crate::ytdlp::WebVideo),
+    /// Fork (FORK.md): fetches what a link in the message box names and
+    /// attaches it there: a video through yt-dlp, else the picture, video or
+    /// sound the link leads to.
+    AttachLink {
+        url: String,
+        video: bool,
+    },
     /// Fetches a video through yt-dlp into the download folder.
     SaveWebVideo(crate::ytdlp::WebVideo),
     React {
