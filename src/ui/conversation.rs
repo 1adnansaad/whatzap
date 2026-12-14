@@ -2080,7 +2080,10 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 ui.ctx()
                     .accesskit_node_builder(response.id, |node| node.set_label(label.as_ref()));
                                 let keyboard_menu = response.has_focus()
-                                    && ui.input_mut(|input| super::keys::take_exact(input, Modifiers::SHIFT, Key::F10));
+                                    && ui.input_mut(|input| {
+                                        super::keys::take_exact(input, Modifiers::SHIFT, Key::F10)
+                                            || super::keys::take_plain(input, Key::Menu)
+                                    });
                                 let menu_id = egui::Popup::default_response_id(&response);
                                 // The first popup pass only measures its items.
                                 let focus_pending_id = menu_id.with("focus-pending");

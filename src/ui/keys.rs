@@ -589,10 +589,11 @@ pub fn focused_message(app: &App, ctx: &egui::Context) -> Option<(ChatId, String
 /// Takes this frame's key for the focused message `id`, if any, and returns
 /// what it does: each key is the message menu's item of the same name, with
 /// the same conditions, so the keys never offer what the menu does not.
-/// Shift+F10 opens the menu itself: egui never reports the Applications
-/// key. Enter opens no message's menu: only a call, whose menu is all it
-/// offers, opens it on Space or Enter too. A key whose item the menu does
-/// not offer does nothing, except Shift+Delete, which says why.
+/// Shift+F10 opens the menu itself, and so does the Menu (Applications)
+/// key, which egui reports since 0.38. Enter opens no message's menu: only
+/// a call, whose menu is all it offers, opens it on Space or Enter too. A
+/// key whose item the menu does not offer does nothing, except
+/// Shift+Delete, which says why.
 fn message_keys(app: &mut App, ctx: &egui::Context, chat: &str, id: &str) -> Vec<Action> {
     use crate::ui::conversation as view;
     // Every key below is a press: a frame without one has nothing to take.
@@ -628,7 +629,7 @@ fn message_keys(app: &mut App, ctx: &egui::Context, chat: &str, id: &str) -> Vec
     let mut actions = Vec::new();
     let mut revoke_refused = None;
     ctx.input_mut(|input| {
-        if take_exact(input, Modifiers::SHIFT, Key::F10) {
+        if take_exact(input, Modifiers::SHIFT, Key::F10) || take_plain(input, Key::Menu) {
             actions.push(Action::OpenMessageMenu(id.to_owned()));
         } else if record {
             // Nothing else acts on a call.
@@ -1247,7 +1248,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
         "↑ / ↓, Home / End, PgUp / PgDn",
         "Move through messages (in the message list)",
     ),
-    ("Shift+F10", "Message menu (in the message list)"),
+    ("Shift+F10 / Menu", "Message menu (in the message list)"),
     ("R", "Reply to the message (in the message list)"),
     ("E", "React to the message (in the message list)"),
     ("C", "Copy the message (in the message list)"),

@@ -551,6 +551,21 @@ fastframe-ui; 2026-12-10).
   are likely where upstream changes the menu's reaction row or the hover
   controls.
 
+### Menu key opens the message menu
+
+- **What:** the keyboard's Menu (Applications) key opens the focused
+  message's menu, as Shift+F10 does, in the message list (reached with
+  Alt+↑ or Alt+2) and in the message box. The shortcuts dialog's row reads
+  "Shift+F10 / Menu". Chat rows already took it through fastframe's
+  `Menu::show_context`.
+- **Why:** upstream's code says egui never reports the key, but egui 0.38
+  reports it as `Key::Menu`.
+- **Files:** `src/ui/keys.rs` (`message_keys` and its comment, the
+  `SHORTCUTS` row), `src/ui/conversation.rs` (the message box's
+  `keyboard_menu`), `src/demo.rs` (`the_menu_key_opens_the_message_menu`),
+  `docs/_guide/using-zapfast.md`.
+- **Cost:** drop this once upstream takes `Key::Menu` itself.
+
 ### No GitHub automation from upstream
 
 - **What:** upstream's whole `.github/` folder is gone: its workflows (CI,

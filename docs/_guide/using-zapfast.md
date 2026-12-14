@@ -25,7 +25,7 @@ the text. Its search field finds emoji by name, by shortcode, and by
 English keyword.
 `*bold*`, `_italic_`, `~strike~`, and ```` ```monospace ```` ```` format
 like WhatsApp, and a message of nothing but emoji shows large. Right-click in
-the composer (or press Shift+F10 while it is focused) for **Cut**, **Copy**,
+the composer (or press Shift+F10 or the Menu key while it is focused) for **Cut**, **Copy**,
 **Select all** and **Paste**. Cut and Copy need a selection; Select all and
 Paste are always available, and Paste here stages copied files and pictures the
 same way Ctrl+V (Command+V on macOS) does. Below them are the formatting items:
@@ -1238,9 +1238,9 @@ new messages arrive, and follows when ZapFast itself takes you to a message:
 the next voice message playing on, a quoted message, or a search result. After
 keyboard navigation it is outlined like any other focused control.
 
-Shift+F10 opens the current message's menu with focus on its first item; Tab,
-Shift+Tab, Up and Down move through the menu, and Escape closes it and returns
-to the list. The Applications key does not work yet: egui does not report it.
+Shift+F10 or the Menu (Applications) key opens the current message's menu with
+focus on its first item; Tab, Shift+Tab, Up and Down move through the menu, and
+Escape closes it and returns to the list.
 In this menu, as in any other, typing a letter moves to the next item whose
 name starts with it without choosing it, and the same letter again moves on.
 Opened from the keyboard, the menu also lists a card's buttons, so none of them

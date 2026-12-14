@@ -9487,6 +9487,27 @@ mod tests {
         }
     }
 
+    /// The keyboard's Menu key opens the focused message's menu as Shift+F10
+    /// does, a row of it focused.
+    #[test]
+    fn the_menu_key_opens_the_message_menu() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        focus_messages(&mut app, &ctx);
+        press_key(&mut app, &ctx, egui::Key::Menu, egui::Modifiers::NONE);
+        let chat = app.open_chat.clone().unwrap();
+        let newest = app.conversations[&chat].messages.last().unwrap().id.clone();
+        let popup = crate::ui::conversation::bubble_id(&chat, &newest).with("popup");
+        assert!(egui::Popup::is_id_open(&ctx, popup), "the menu opened");
+        assert_eq!(
+            focused_layer(&ctx).map(|layer| layer.id),
+            Some(popup),
+            "a menu row has focus"
+        );
+    }
+
     #[test]
     fn shift_f10_opens_the_message_menu_with_focus_inside() {
         let mut app = app();
