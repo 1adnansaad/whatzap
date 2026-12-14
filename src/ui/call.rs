@@ -7,7 +7,7 @@
 //! [`crate::calls::CallUpdate`], which the worker fills from the protocol's
 //! own events. This module draws them and pushes [`Action`]s.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, TextureOptions, Vec2, vec2};
 
@@ -31,6 +31,12 @@ const PREVIEW_SHARE: f32 = 0.24;
 /// The plate under words drawn over a video picture: dark in either theme,
 /// because the picture is not themed.
 const VIDEO_SCRIM: Color32 = Color32::from_black_alpha(150);
+/// Fork (FORK.md): how long the pointer and the keys may rest before a video
+/// call's controls leave the picture.
+const CONTROLS_IDLE: f64 = 3.0;
+/// Fork (FORK.md): the height of the corner buttons' row, which the controls'
+/// idle timer treats as part of the controls.
+const CORNER: f32 = 40.0;
 
 /// Draws the call surface over the window, when a call wants the screen.
 /// A call the reader stepped away from is drawn by [`strip`] instead.
@@ -271,9 +277,17 @@ fn live(
         });
     }
 
-    corner_buttons(ui, app, call, area, remote.is_some());
+    // Fork (FORK.md): over their picture the controls go while nothing moves.
+    let shown = controls_shown(ui, call, remote.is_some(), app.call_devices_open, area);
+    if shown {
+        corner_buttons(ui, app, call, area, remote.is_some());
+    }
 
-    let controls_row = bottom_row(ui, area, CONTROL, |ui| controls(ui, app, call, palette));
+    let controls_row = if shown {
+        bottom_row(ui, area, CONTROL, |ui| controls(ui, app, call, palette))
+    } else {
+        row_rect(area, CONTROL)
+    };
     if app.call_devices_open && call.phase.is_live() {
         let above = area.with_max_y(controls_row.top() - 20.0);
         bottom_row(ui, above, PICKER_HEIGHT, |ui| {
@@ -298,7 +312,7 @@ fn corner_buttons(
     } else {
         (palette.secondary, palette.text)
     };
-    let corner = Rect::from_min_size(area.min, vec2(area.width(), 40.0));
+    let corner = Rect::from_min_size(area.min, vec2(area.width(), CORNER));
     // Clear of the caption buttons ZapFast draws over the window's corners.
     let room = super::caption_room(ui.ctx(), corner, 120.0);
     let corner = Rect::from_min_max(
@@ -324,15 +338,94 @@ fn corner_buttons(
                 if theme::icon_button(ui, icon, 18.0, corner_tint, corner_hover, &tip).clicked() {
                     app.actions.push(Action::ToggleCallFullscreen);
                 }
+                // Fork (FORK.md): puts our own video away, and back.
+                if call.video && call.camera_on {
+                    let hidden = own_hidden(ui.ctx(), call);
+                    let (icon, tip) = if hidden {
+                        (Icon::Eye, "Show my video")
+                    } else {
+                        (Icon::EyeOff, "Hide my video")
+                    };
+                    if theme::icon_button(ui, icon, 18.0, corner_tint, corner_hover, tip).clicked() {
+                        set_own_hidden(ui.ctx(), call, !hidden);
+                    }
+                }
             });
         });
     });
 }
 
-/// Our own camera, in the top corner at its own shape and mirrored.
+/// Fork (FORK.md): the memory id saying our own video is put away in the
+/// call `generation`, so the next call shows it again.
+fn own_hidden_id(call: &CallUpdate) -> egui::Id {
+    egui::Id::unique("call-own-video-hidden").with(call.generation)
+}
+
+/// Fork (FORK.md): whether the reader put their own video away in this call.
+pub(crate) fn own_hidden(ctx: &egui::Context, call: &CallUpdate) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(own_hidden_id(call)))
+        .unwrap_or(false)
+}
+
+fn set_own_hidden(ctx: &egui::Context, call: &CallUpdate, hidden: bool) {
+    ctx.data_mut(|data| data.insert_temp(own_hidden_id(call), hidden));
+}
+
+/// Fork (FORK.md): whether a call's controls and corner buttons show. Over
+/// a `video` they leave, with the pointer, once neither it nor a key has
+/// moved for [`CONTROLS_IDLE`], as a video player's do, and either brings
+/// them back. They stay while the pointer rests on them, while the device
+/// pickers are open (`pinned`), and while the keyboard has the focus.
+fn controls_shown(ui: &egui::Ui, call: &CallUpdate, video: bool, pinned: bool, area: Rect) -> bool {
+    let id = egui::Id::unique("call-controls-active").with(call.generation);
+    let keep = [
+        Rect::from_min_size(area.min, vec2(area.width(), CORNER)),
+        row_rect(area, CONTROL),
+    ];
+    let (now, active, over) = ui.input(|input| {
+        let active = input.pointer.any_down()
+            || input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::PointerMoved(_)
+                        | egui::Event::MouseMoved(_)
+                        | egui::Event::PointerButton { .. }
+                        | egui::Event::MouseWheel { .. }
+                        | egui::Event::Key { .. }
+                )
+            });
+        let over = input
+            .pointer
+            .hover_pos()
+            .is_some_and(|at| keep.iter().any(|rect| rect.expand(PADDING).contains(at)));
+        (input.time, active, over)
+    });
+    let keyboard = ui.memory(|memory| memory.focused().is_some())
+        && ui.data(|data| data.get_temp::<bool>(theme::keyboard_focus_id()))
+            .unwrap_or(false);
+    let last = ui
+        .ctx()
+        .data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
+    if active || !video || pinned || over || keyboard {
+        ui.ctx().data_mut(|data| data.insert_temp(id, now));
+        return true;
+    }
+    let idle = now - last;
+    if idle < CONTROLS_IDLE {
+        ui.ctx()
+            .request_repaint_after(Duration::from_secs_f64(CONTROLS_IDLE - idle));
+        return true;
+    }
+    ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+    false
+}
+
+/// Our own camera, in the top corner at its own shape and mirrored. A click
+/// puts it away (fork, FORK.md); the corner's eye brings it back.
 fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palette, area: Rect) {
     if call.video
         && call.camera_on
+        && !own_hidden(ui.ctx(), call)
         && let Some(image) = app.call_local_frame.clone()
     {
         let bounds = vec2(area.width(), area.height()) * PREVIEW_SHARE;
@@ -354,14 +447,27 @@ fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pa
             egui::Stroke::new(1.0, palette.outline),
             egui::StrokeKind::Outside,
         );
+        if ui
+            .interact(at, egui::Id::unique("call-own-preview"), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Hide my video")
+            .clicked()
+        {
+            set_own_hidden(ui.ctx(), call, true);
+        }
     }
+}
+
+/// The row of `height` along the bottom of `area`.
+fn row_rect(area: Rect, height: f32) -> Rect {
+    Rect::from_min_max(egui::pos2(area.left(), area.bottom() - height), area.max)
 }
 
 /// Lays `add` out as a row of `height` along the bottom of `area` and
 /// returns where it went. Placed by rectangle rather than by layout, so the
 /// controls keep their place whatever the column above them holds.
 fn bottom_row(ui: &mut egui::Ui, area: Rect, height: f32, add: impl FnOnce(&mut egui::Ui)) -> Rect {
-    let rect = Rect::from_min_max(egui::pos2(area.left(), area.bottom() - height), area.max);
+    let rect = row_rect(area, height);
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(rect)
@@ -959,9 +1065,18 @@ fn group_live(
             );
         });
     });
-    corner_buttons(ui, app, call, area, false);
+    // Fork (FORK.md): in a video call the controls go while nothing moves;
+    // the tiles keep their places.
+    let shown = controls_shown(ui, call, call.video, app.call_devices_open, area);
+    if shown {
+        corner_buttons(ui, app, call, area, false);
+    }
 
-    let controls_row = bottom_row(ui, area, CONTROL, |ui| controls(ui, app, call, palette));
+    let controls_row = if shown {
+        bottom_row(ui, area, CONTROL, |ui| controls(ui, app, call, palette))
+    } else {
+        row_rect(area, CONTROL)
+    };
     let mut bottom = controls_row.top() - 20.0;
     if app.call_devices_open && call.phase.is_live() {
         let above = area.with_max_y(controls_row.top() - 20.0);
@@ -996,8 +1111,11 @@ fn group_live(
         .map(Tile::Person)
         .collect();
     // Our own tile, in a voice call as in a video one: our camera while it
-    // runs, else our photo.
+    // runs, else our photo. Fork (FORK.md): none while our running camera
+    // is put away.
+    let put_away = call.camera_on && own_hidden(ui.ctx(), call);
     match (camera, who.me) {
+        _ if put_away => {}
         (Some(image), _) => tiles.push(Tile::Me(image)),
         (None, Some(me)) => tiles.push(Tile::MyPhoto(me)),
         (None, None) => {}
@@ -1321,6 +1439,36 @@ pub(crate) fn call_texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fork (FORK.md): over video the controls leave once nothing has
+    /// moved for the idle time, and the pointer brings them back; without
+    /// video, and while pinned, they stay.
+    #[test]
+    fn video_call_controls_leave_while_nothing_moves() {
+        let ctx = egui::Context::default();
+        let call = CallUpdate::placing(7, "fixture".into(), true);
+        let area = Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(800.0, 600.0));
+        let frame = |time: f64, events: Vec<egui::Event>, video: bool, pinned: bool| {
+            let mut shown = false;
+            let input = egui::RawInput {
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run_ui(input, |ui| {
+                shown = controls_shown(ui, &call, video, pinned, area);
+            });
+            shown
+        };
+        let moved = |x: f32| vec![egui::Event::PointerMoved(egui::pos2(x, 300.0))];
+        assert!(frame(0.0, Vec::new(), true, false), "shown at first");
+        assert!(frame(2.0, Vec::new(), true, false), "shown before the idle time");
+        assert!(!frame(3.5, Vec::new(), true, false), "gone after it");
+        assert!(frame(3.5, Vec::new(), true, true), "the pickers pin them");
+        assert!(frame(3.6, moved(400.0), true, false), "the pointer brings them back");
+        assert!(frame(5.0, Vec::new(), true, false), "and they stay a while");
+        assert!(frame(20.0, Vec::new(), false, false), "without video they stay");
+    }
 
     #[test]
     fn tiles_fill_the_room_without_overlapping() {

@@ -667,7 +667,14 @@ decline leaves the screen at once; one the other side ends, declines, or
 misses, or one that could not connect, says so for a second and a half.
 
 In a video call the other side's picture fills the window and yours sits in the
-top corner, as a mirror shows you; the other side sees you unmirrored. The
+top corner, as a mirror shows you; the other side sees you unmirrored. Click
+your picture, or the eye beside full screen, to put it away completely, and the
+eye again to bring it back; your camera keeps sending either way, and the next
+call shows it again. (In a group call this takes your own tile out of the
+grid.) While a picture fills the screen, the controls, the corner buttons and
+the pointer go after three seconds without the pointer or a key moving, and
+come back with either. They stay while the pointer rests on them, while the
+device pickers are open, or while you move through them with the keyboard. The
 camera button turns your camera off and on; in a voice call it
 asks the other side to switch to video, and when they ask, the call screen says
 so and the same button answers. A computer without a camera, or with one another

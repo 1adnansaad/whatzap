@@ -579,6 +579,26 @@ fastframe-ui; 2026-12-10).
   `docs/_guide/using-zapfast.md`.
 - **Cost:** drop this once upstream takes `Key::Menu` itself.
 
+### Own video put away, and call controls that hide while idle
+
+- **What:** in a video call an eye beside the full screen button ("Hide my
+  video" / "Show my video") puts our own camera's picture away completely,
+  and back; a click on the corner preview also puts it away. In a group call
+  it takes our tile out of the grid while our camera runs. The camera keeps
+  sending. The choice lives in egui memory under the call's generation, so
+  the next call shows the picture again. Over the peer's picture (a group's
+  video call), the controls along the bottom, the corner buttons and the
+  pointer go after three seconds (`CONTROLS_IDLE`) with no pointer movement,
+  click, wheel or key, and come back with any. They stay while the pointer
+  is on them, while the device pickers are open, and while the keyboard has
+  the focus. A group's tiles keep their places.
+- **Why:** a clean picture, without our own face or the buttons over it.
+- **Files:** `src/ui/call.rs` (`own_hidden`, `set_own_hidden`,
+  `controls_shown`, `row_rect`, `CORNER`, `own_preview`, `corner_buttons`,
+  `live`, `group_live`, a test), `docs/_guide/using-zapfast.md`.
+- **Cost:** English-only labels. Merge conflicts are likely where upstream
+  changes the call screen's layout.
+
 ### No GitHub automation from upstream
 
 - **What:** upstream's whole `.github/` folder is gone: its workflows (CI,
