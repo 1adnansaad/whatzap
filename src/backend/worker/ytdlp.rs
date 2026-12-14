@@ -11,8 +11,9 @@ pub(super) enum WebVideoUse {
     Send(ChatId, Option<crate::model::ReplyTarget>),
     /// Saved in the download folder.
     Save,
-    /// Fork (FORK.md): attached in the message box that asked for it.
-    Attach,
+    /// Fork (FORK.md): attached in the message box that asked for it, at
+    /// the height chosen there.
+    Attach(u32),
 }
 
 impl Worker {
@@ -80,7 +81,11 @@ impl Worker {
                 let _ = commands.send(Command::YtDlpReport(Box::new(event)));
             };
             let sending = matches!(then, WebVideoUse::Send(..));
-            let fetched = crate::ytdlp::download(&dir, &url, &into, |fraction| {
+            let height = match then {
+                WebVideoUse::Attach(height) => height,
+                _ => crate::ytdlp::DEFAULT_HEIGHT,
+            };
+            let fetched = crate::ytdlp::download(&dir, &url, &into, height, |fraction| {
                 report(Fetch::Running {
                     send: sending,
                     fraction: Some(fraction),
@@ -88,7 +93,7 @@ impl Worker {
             });
             let fetch = match (fetched, then) {
                 (Err(error), _) => Fetch::Failed(error),
-                (Ok(path), WebVideoUse::Attach) => Fetch::Fetched(path),
+                (Ok(path), WebVideoUse::Attach(_)) => Fetch::Fetched(path),
                 (Ok(path), WebVideoUse::Send(chat, quoting)) => {
                     let _ = commands.send(Command::SendFiles {
                         chat,

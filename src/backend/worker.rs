@@ -9446,8 +9446,8 @@ impl Worker {
             Command::SaveWebVideo { url } => {
                 self.fetch_web_video(url, self::ytdlp::WebVideoUse::Save);
             }
-            Command::AttachWebVideo { url } => {
-                self.fetch_web_video(url, self::ytdlp::WebVideoUse::Attach);
+            Command::AttachWebVideo { url, height } => {
+                self.fetch_web_video(url, self::ytdlp::WebVideoUse::Attach(height));
             }
             Command::FetchLinkMedia { url } => self.fetch_link_media(url),
             Command::ReceiptsPrivacy { disabled } => {

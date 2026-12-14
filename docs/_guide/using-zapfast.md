@@ -304,10 +304,15 @@ quotes, a `file:///` link, `~/a.pdf`, with a variable such as
 Windows, and a shell's `a\ b.pdf` elsewhere. Folders and network paths
 (`\\server\share`) are not attached.
 A link in the message to one video on YouTube, X, Instagram, Facebook, TikTok
-or Vimeo gets the same strip: **Attach** (or Tab) takes the link out of the
-text and fetches the video through yt-dlp (see the picker's yt-dlp tab), with
-its progress above the message field; it is then attached in that chat, even
-if you have moved to another one meanwhile. A link that leads straight to a
+or Vimeo gets the same strip. **Attach** (or Tab) asks the quality first:
+360p, 480p, 720p or 1080p, picked with 1 to 4 (the digit is not typed into
+the message) or a click, and Tab again takes 720p; Escape goes back. The link
+then leaves the text and the video is fetched through yt-dlp (see the
+picker's yt-dlp tab) at that height, or the nearest below it the site
+offers, with its progress above the message field. A higher quality
+makes a larger file, and one past 64 MB is refused, so a long video may need
+a lower one. The video is then attached in the chat that asked, even if you
+have moved to another one meanwhile. A link that leads straight to a
 picture, video or sound (found while the link's preview is made, so not when
 your phone has link previews turned off) is offered the same way and
 downloaded directly, up to 64 MB.

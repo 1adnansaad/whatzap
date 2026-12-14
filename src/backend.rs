@@ -1044,9 +1044,10 @@ pub enum Command {
         url: String,
     },
     /// Fork (FORK.md): fetches a video through yt-dlp for the message box to
-    /// attach, reported as `Fetch::Fetched`.
+    /// attach, at most `height` lines high, reported as `Fetch::Fetched`.
     AttachWebVideo {
         url: String,
+        height: u32,
     },
     /// Fork (FORK.md): downloads the picture, video or sound a link names,
     /// for the message box to attach.

@@ -344,8 +344,16 @@ fastframe-ui; 2026-12-10).
   sound, which the link preview's fetch now reports instead of giving up on
   a page that is not HTML (`link_preview::Probe::Media`, `Event::LinkMedia`).
   Attach, or Tab, takes the link out of the text, which stays as the
-  caption, and fetches it: a video through yt-dlp into its cache
-  (`Command::AttachWebVideo`, `Fetch::Fetched`), media through the preview's
+  caption, and fetches it. For a video it first turns into a quality strip
+  (`quality_strip`): 360p, 480p, 720p or 1080p (`ytdlp::VIDEO_HEIGHTS`),
+  picked with 1 to 4 while the box has focus (the key and the digit it would
+  type are both taken) or a click, Tab again for 720p, × or Escape (read in
+  `keys`, `choosing_quality`) back to the offer; the height goes through
+  `Action::AttachLink { video: Some(height) }`, `Command::AttachWebVideo`
+  and `WebVideoUse::Attach` to `ytdlp::download`, whose format sort (`sort`)
+  now takes it instead of the fixed 720 (the picker's send and save keep
+  `DEFAULT_HEIGHT`). A video goes through yt-dlp into its cache
+  (`Fetch::Fetched`), media through the preview's
   guarded client (proxy, no local addresses, up to the 64 MB attachment
   limit, two minutes; `Command::FetchLinkMedia` into the media cache's
   `from-links`, named after the link with the extension its type calls
@@ -354,7 +362,8 @@ fastframe-ui; 2026-12-10).
   `restore_attachments`, so another chat on screen keeps it in that chat's
   draft); a failure toasts why. × keeps the link as text for that chat.
 - **Why:** send a video or picture from a link without saving it by hand.
-- **Files:** `src/ytdlp.rs` (`video_site`, `Fetch::Fetched`, a test),
+- **Files:** `src/ytdlp.rs` (`video_site`, `Fetch::Fetched`, `VIDEO_HEIGHTS`,
+  `DEFAULT_HEIGHT`, `sort`, a test),
   `src/backend/worker/ytdlp.rs` (`WebVideoUse`), `src/backend/worker/link_preview.rs`
   (`Probe`, `content_type`, `is_media`, `fetch_media`, `unused_path`, a
   test), `src/backend/worker.rs` (the commands, `fetch_link_media`, and
@@ -362,15 +371,19 @@ fastframe-ui; 2026-12-10).
   events), `src/model.rs` (`Action::AttachLink`), `src/app.rs`
   (`LinkAttach`, `LinkMedia`, `link_attach`, `link_media`, `link_fetched`,
   the action and events, a test), `src/ui/conversation.rs`
-  (`link_offer_strip`, `link_fetch_strip`, `offer_strip`, `key_cap`),
-  `src/demo.rs` (`tab_attaches_the_video_a_link_names`),
+  (`link_offer_strip`, `link_fetch_strip`, `offer_strip`, `key_cap`,
+  `quality_strip`, `choosing_quality`), `src/ui/keys.rs` (Escape, a
+  `SHORTCUTS` row and its `does` arm), `src/demo.rs`
+  (`tab_attaches_the_video_a_link_names`),
   `docs/_guide/using-zapfast.md`, `docs/_reference/how-it-links.md`.
 - **Cost:** English-only labels. Other sites yt-dlp reads are not offered (it
   reads too many to list; the picker's link tab still takes them). Media
   links are found only while link previews are on, as the preview fetch
   finds them, and not while files are staged. yt-dlp must be installed
   (from the picker's tab) or the attach fails with its message. A fetch
-  cannot be cancelled.
+  cannot be cancelled. The quality is not probed: a site without the height
+  asked gives the nearest below (the smallest above if none), a higher one can pass the 64 MB limit, and
+  while the quality strip shows, 1 to 4 cannot be typed into the message.
 
 ### Draw on a picture before sending it
 

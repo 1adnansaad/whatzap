@@ -2838,11 +2838,32 @@ fn key_cap(ui: &mut egui::Ui, palette: &Palette, key: &str) {
         .galley(rect.center() - galley.size() / 2.0, galley, palette.secondary);
 }
 
+/// Fork (FORK.md): the video link whose quality the message box is asking
+/// for, as `(chat, url)`.
+fn quality_id() -> egui::Id {
+    egui::Id::unique("composer-link-quality")
+}
+
+/// Fork (FORK.md): whether the open chat's message box is asking which
+/// quality to fetch its link's video at, for Escape to go back.
+pub(crate) fn choosing_quality(app: &App, ctx: &egui::Context) -> bool {
+    let asked = ctx.data(|data| data.get_temp::<(ChatId, String)>(quality_id()));
+    asked.is_some_and(|(chat, url)| {
+        app.open_chat.as_ref() == Some(&chat)
+            && crate::safety::first_link(&app.composer).as_ref() == Some(&url)
+    })
+}
+
+/// Fork (FORK.md): goes back from the quality strip to the link's offer.
+pub(crate) fn stop_choosing_quality(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.remove::<(ChatId, String)>(quality_id()));
+}
+
 /// Fork (FORK.md): offers to attach what the message box's first link names:
 /// a video on a site yt-dlp reads (fetched through it), or a picture, video
 /// or sound the link preview found the link to lead to. Attach takes the
-/// link out of the text, which stays as the caption, and fetches it; × keeps
-/// it as text.
+/// link out of the text, which stays as the caption, and fetches it; for a
+/// video it first asks the quality ([`quality_strip`]). × keeps it as text.
 fn link_offer_strip(app: &mut App, ui: &mut egui::Ui) {
     let id = egui::Id::unique("composer-link-offer");
     let Some(chat) = app.open_chat.clone() else {
@@ -2888,17 +2909,125 @@ fn link_offer_strip(app: &mut App, ui: &mut egui::Ui) {
     let Some((video, icon, label)) = offer else {
         return;
     };
-    match offer_strip(app, ui, icon, &label) {
-        Offer::Attach => {
-            if let Some(start) = app.composer.find(&url) {
-                app.composer = crate::app::without_paths(&app.composer, &[start..start + url.len()]);
-            }
-            app.actions.push(Action::AttachLink { url, video });
+    let attach = |app: &mut App, url: String, video: Option<u32>| {
+        if let Some(start) = app.composer.find(&url) {
+            app.composer = crate::app::without_paths(&app.composer, &[start..start + url.len()]);
         }
+        app.actions.push(Action::AttachLink { url, video });
+    };
+    if video && choosing_quality(app, ui.ctx()) {
+        match quality_strip(app, ui) {
+            Quality::Chosen(height) => {
+                stop_choosing_quality(ui.ctx());
+                attach(app, url, Some(height));
+            }
+            Quality::Back => stop_choosing_quality(ui.ctx()),
+            Quality::Shown => {}
+        }
+        return;
+    }
+    match offer_strip(app, ui, icon, &label) {
+        Offer::Attach if video => ui.ctx().data_mut(|data| {
+            data.insert_temp(quality_id(), (chat, url));
+        }),
+        Offer::Attach => attach(app, url, None),
         Offer::Decline => ui.ctx().data_mut(|data| {
             data.insert_temp(id, (chat, url));
         }),
         Offer::Shown => {}
+    }
+}
+
+/// Fork (FORK.md): what the reader did on the quality strip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Quality {
+    Shown,
+    /// Fetch at most this many lines high.
+    Chosen(u32),
+    /// ×: back to the offer.
+    Back,
+}
+
+/// Fork (FORK.md): the strip a video link's Attach turns into, one button
+/// per height in [`crate::ytdlp::VIDEO_HEIGHTS`]. While the box has focus
+/// 1 to 4 pick one (the digit is not typed) and Tab picks the default,
+/// lit; × or Escape (read in `keys`) goes back to the offer.
+fn quality_strip(app: &App, ui: &mut egui::Ui) -> Quality {
+    use crate::ytdlp::{DEFAULT_HEIGHT, VIDEO_HEIGHTS};
+    const DIGITS: [Key; 4] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
+    let palette = app.palette;
+    let focused = ui.memory(|memory| memory.has_focus(composer_id()));
+    let mut chosen = None;
+    if focused {
+        // Main navigation leaves Tab to the strip, as for the offer.
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(path_offer_id(), true));
+        if app.emoji_start.is_none() && app.mention_start.is_none() && take_plain_key(ui, Key::Tab) {
+            ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+            chosen = Some(DEFAULT_HEIGHT);
+        }
+        for (key, height) in DIGITS.into_iter().zip(VIDEO_HEIGHTS) {
+            if chosen.is_none() && take_plain_key(ui, key) {
+                let digit = key.name();
+                ui.input_mut(|input| {
+                    if let Some(typed) = input
+                        .events
+                        .iter()
+                        .position(|event| matches!(event, egui::Event::Text(text) if text == digit))
+                    {
+                        input.events.remove(typed);
+                    }
+                });
+                chosen = Some(height);
+            }
+        }
+    }
+    let mut back = false;
+    widgets::raised(ui, &palette, strip_frame(&palette), |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            theme::icon(ui, Icon::Play, 16.0, palette.accent);
+            widgets::rich_text(ui, "Quality", theme::semibold(12.5), palette.accent);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if theme::icon_button(
+                    ui,
+                    Icon::X,
+                    16.0,
+                    palette.secondary,
+                    palette.text,
+                    "Back (Esc)",
+                )
+                .clicked()
+                {
+                    back = true;
+                }
+                // Right to left: the largest first, each key cap before
+                // (left of) its button.
+                for (key, height) in DIGITS.into_iter().zip(VIDEO_HEIGHTS).rev() {
+                    let default = height == DEFAULT_HEIGHT;
+                    let hint = if default {
+                        format!("{height}p ({}, Tab)", key.name())
+                    } else {
+                        format!("{height}p ({})", key.name())
+                    };
+                    if theme::soft_button(ui, &palette, None, &format!("{height}p"), default)
+                        .on_hover_text(hint)
+                        .clicked()
+                    {
+                        chosen = Some(height);
+                    }
+                    if focused {
+                        key_cap(ui, &palette, key.name());
+                    }
+                }
+            });
+        });
+    });
+    strip_gap(ui);
+    match (chosen, back) {
+        (Some(height), _) => Quality::Chosen(height),
+        (None, true) => Quality::Back,
+        (None, false) => Quality::Shown,
     }
 }
 

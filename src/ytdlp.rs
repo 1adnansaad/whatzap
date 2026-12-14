@@ -21,12 +21,21 @@ const SEARCH_RESULTS: usize = 12;
 const REFRESH: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// Fetched videos older than this are removed at the next fetch.
 const KEEP: Duration = Duration::from_secs(24 * 60 * 60);
-/// Formats WhatsApp plays everywhere, small enough to send: H.264 and AAC in
-/// MP4, at most 720p.
-const SORT: &str = "vcodec:h264,res:720,acodec:aac,ext:mp4:m4a";
-/// Without ffmpeg nothing can be joined or remuxed, so a plain file beats a
+/// The height a video is fetched at unless asked otherwise: small enough to
+/// send.
+pub const DEFAULT_HEIGHT: u32 = 720;
+/// Fork (FORK.md): the heights the message box offers a linked video at,
+/// keyed 1 to 4.
+pub const VIDEO_HEIGHTS: [u32; 4] = [360, 480, DEFAULT_HEIGHT, 1080];
+
+/// Formats WhatsApp plays everywhere: H.264 and AAC in MP4, the tallest at
+/// most `height` lines (the shortest above when none is). Without ffmpeg
+/// (`single`) nothing can be joined or remuxed, so a plain file beats a
 /// stream in pieces.
-const SORT_SINGLE: &str = "proto:https,vcodec:h264,res:720,acodec:aac,ext:mp4:m4a";
+fn sort(height: u32, single: bool) -> String {
+    let proto = if single { "proto:https," } else { "" };
+    format!("{proto}vcodec:h264,res:{height},acodec:aac,ext:mp4:m4a")
+}
 const EXE: &str = std::env::consts::EXE_SUFFIX;
 const MISSING: &str = "yt-dlp is not installed";
 /// The line yt-dlp prints for each step of a download: the bytes so far and
@@ -654,12 +663,14 @@ fn picture_extension(url: &str) -> &'static str {
         .unwrap_or("jpg")
 }
 
-/// Fetches the video at `url` into `into` as an MP4 small enough to send,
-/// handing `progress` the fraction done as it goes.
+/// Fetches the video at `url` into `into` as an MP4 at most `height` lines
+/// high, as [`sort`] picks it, handing `progress` the fraction done as it
+/// goes.
 pub fn download(
     dir: &Path,
     url: &str,
     into: &Path,
+    height: u32,
     mut progress: impl FnMut(f32),
 ) -> Result<PathBuf, String> {
     let ytdlp = program(dir, "yt-dlp").ok_or(MISSING)?;
@@ -688,12 +699,13 @@ pub fn download(
     match program(dir, "ffmpeg") {
         Some(ffmpeg) => {
             command
-                .args(["-f", "bv*+ba/b", "-S", SORT, "--merge-output-format", "mp4"])
+                .args(["-f", "bv*+ba/b", "-S", &sort(height, false)])
+                .args(["--merge-output-format", "mp4"])
                 .arg("--ffmpeg-location")
                 .arg(ffmpeg);
         }
         None => {
-            command.args(["-f", "b", "-S", SORT_SINGLE]);
+            command.args(["-f", "b", "-S", &sort(height, true)]);
         }
     }
     command.arg("--").arg(url);

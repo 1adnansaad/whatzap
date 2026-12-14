@@ -10178,11 +10178,11 @@ impl App {
                         account,
                         chat,
                         url: url.clone(),
-                        video,
+                        video: video.is_some(),
                     };
                     if !self.link_attach.contains(&asked) {
                         self.link_attach.push(asked);
-                        if video {
+                        if let Some(height) = video {
                             self.ytdlp.fetches.insert(
                                 url.clone(),
                                 crate::ytdlp::Fetch::Running {
@@ -10190,7 +10190,7 @@ impl App {
                                     fraction: None,
                                 },
                             );
-                            self.backend.send(Command::AttachWebVideo { url });
+                            self.backend.send(Command::AttachWebVideo { url, height });
                         } else {
                             self.backend.send(Command::FetchLinkMedia { url });
                         }
@@ -25116,13 +25116,15 @@ mod tests {
             app.apply(
                 Action::AttachLink {
                     url: video.into(),
-                    video: true,
+                    video: Some(480),
                 },
                 &ctx,
             );
         }
         let asked = std::iter::from_fn(|| commands.try_recv().ok())
-            .filter(|command| matches!(command, Command::AttachWebVideo { url } if url == video))
+            .filter(|command| {
+                matches!(command, Command::AttachWebVideo { url, height: 480 } if url == video)
+            })
             .count();
         assert_eq!(asked, 1, "asked once while it is fetched");
         let fetched = root.path().join("video.mp4");
@@ -25141,7 +25143,7 @@ mod tests {
         app.apply(
             Action::AttachLink {
                 url: picture.into(),
-                video: false,
+                video: None,
             },
             &ctx,
         );

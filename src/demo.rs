@@ -8738,8 +8738,8 @@ mod tests {
     }
 
     /// Fork (FORK.md): a link to a video on a site yt-dlp reads is offered
-    /// as the path strip offers a file, and Tab takes it, leaving the rest
-    /// of the text as the caption.
+    /// as the path strip offers a file; Tab asks the quality, a digit picks
+    /// one and fetches it, leaving the rest of the text as the caption.
     #[test]
     fn tab_attaches_the_video_a_link_names() {
         let mut app = app();
@@ -8751,9 +8751,35 @@ mod tests {
         let field = egui::Id::unique("composer-text");
         assert!(ctx.memory(|memory| memory.has_focus(field)));
         press_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE);
+        // Tab asks the quality first; Escape goes back to the offer, and
+        // Tab asks again.
+        assert!(app.link_attach.is_empty(), "nothing fetched yet");
+        assert!(app.composer.contains("youtu.be"));
+        assert!(crate::ui::conversation::choosing_quality(&app, &ctx));
+        press_key(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
+        assert!(!crate::ui::conversation::choosing_quality(&app, &ctx));
+        assert!(app.composer.contains("youtu.be"), "Escape keeps the link");
+        press_key(&mut app, &ctx, egui::Key::Tab, egui::Modifiers::NONE);
+        assert!(crate::ui::conversation::choosing_quality(&app, &ctx));
+        // 2 picks 480p, and is not typed.
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::Key {
+                    key: egui::Key::Num2,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::Text("2".into()),
+            ],
+        );
         assert_eq!(app.link_attach.len(), 1, "the video is being fetched");
         assert!(app.link_attach[0].video);
         assert!(!app.composer.contains("youtu.be"), "{:?}", app.composer);
+        assert!(!app.composer.contains('2'), "{:?}", app.composer);
         assert!(app.composer.contains("Watch") && app.composer.contains("tonight"));
         assert!(
             ctx.memory(|memory| memory.has_focus(field)),

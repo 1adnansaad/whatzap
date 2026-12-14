@@ -319,6 +319,9 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             actions.push(Action::CloseEmojiSuggestions);
         } else if app.mention_start.is_some() {
             actions.push(Action::CloseMentions);
+        } else if crate::ui::conversation::choosing_quality(app, ctx) {
+            // Fork (FORK.md): back from a video link's quality to its offer.
+            crate::ui::conversation::stop_choosing_quality(ctx);
         } else if !app.pending.is_empty() {
             actions.push(Action::ClearPending);
         } else if app.editing.is_some() {
@@ -1227,6 +1230,10 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Enter", "Send (Shift+Enter for a new line)"),
     ("Tab", "Attach the files a pasted or typed path names"),
     (
+        "Tab, then 1 to 4",
+        "Attach a linked video at 360p, 480p, 720p or 1080p (Tab twice: 720p)",
+    ),
+    (
         "Escape",
         "Dismiss the current action, close the chat, or return from search, Calls, Starred or Archived",
     ),
@@ -1377,6 +1384,10 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
         "From the message box to the messages and back (in a chat)" => gettext(
             locale,
             "From the message box to the messages and back (in a chat)",
+        ),
+        "Attach a linked video at 360p, 480p, 720p or 1080p (Tab twice: 720p)" => gettext(
+            locale,
+            "Attach a linked video at 360p, 480p, 720p or 1080p (Tab twice: 720p)",
         ),
         "Attach the files a pasted or typed path names" => {
             gettext(locale, "Attach the files a pasted or typed path names")
