@@ -346,7 +346,8 @@ fn corner_buttons(
                     } else {
                         (Icon::EyeOff, "Hide my video")
                     };
-                    if theme::icon_button(ui, icon, 18.0, corner_tint, corner_hover, tip).clicked() {
+                    if theme::icon_button(ui, icon, 18.0, corner_tint, corner_hover, tip).clicked()
+                    {
                         set_own_hidden(ui.ctx(), call, !hidden);
                     }
                 }
@@ -401,7 +402,8 @@ fn controls_shown(ui: &egui::Ui, call: &CallUpdate, video: bool, pinned: bool, a
         (input.time, active, over)
     });
     let keyboard = ui.memory(|memory| memory.focused().is_some())
-        && ui.data(|data| data.get_temp::<bool>(theme::keyboard_focus_id()))
+        && ui
+            .data(|data| data.get_temp::<bool>(theme::keyboard_focus_id()))
             .unwrap_or(false);
     let last = ui
         .ctx()
@@ -448,7 +450,11 @@ fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pa
             egui::StrokeKind::Outside,
         );
         if ui
-            .interact(at, egui::Id::unique("call-own-preview"), egui::Sense::click())
+            .interact(
+                at,
+                egui::Id::unique("call-own-preview"),
+                egui::Sense::click(),
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text("Hide my video")
             .clicked()
@@ -1462,12 +1468,21 @@ mod tests {
         };
         let moved = |x: f32| vec![egui::Event::PointerMoved(egui::pos2(x, 300.0))];
         assert!(frame(0.0, Vec::new(), true, false), "shown at first");
-        assert!(frame(2.0, Vec::new(), true, false), "shown before the idle time");
+        assert!(
+            frame(2.0, Vec::new(), true, false),
+            "shown before the idle time"
+        );
         assert!(!frame(3.5, Vec::new(), true, false), "gone after it");
         assert!(frame(3.5, Vec::new(), true, true), "the pickers pin them");
-        assert!(frame(3.6, moved(400.0), true, false), "the pointer brings them back");
+        assert!(
+            frame(3.6, moved(400.0), true, false),
+            "the pointer brings them back"
+        );
         assert!(frame(5.0, Vec::new(), true, false), "and they stay a while");
-        assert!(frame(20.0, Vec::new(), false, false), "without video they stay");
+        assert!(
+            frame(20.0, Vec::new(), false, false),
+            "without video they stay"
+        );
     }
 
     #[test]

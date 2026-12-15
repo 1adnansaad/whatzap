@@ -572,7 +572,10 @@ async fn fetch_media_inner(url: &str, folder: &Path) -> Result<PathBuf, String> 
     }
     let limit = crate::model::ATTACHMENT_DOWNLOAD_LIMIT;
     let too_large = || format!("The file is larger than {} MB", limit / (1024 * 1024));
-    if response.content_length().is_some_and(|length| length > limit) {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit)
+    {
         return Err(too_large());
     }
     let name = response
@@ -582,11 +585,15 @@ async fn fetch_media_inner(url: &str, folder: &Path) -> Result<PathBuf, String> 
         .map(crate::proxy::percent_decode)
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "link".to_owned());
-    let (bytes, truncated) = read_body(response, limit as usize).await.ok_or_else(failed)?;
+    let (bytes, truncated) = read_body(response, limit as usize)
+        .await
+        .ok_or_else(failed)?;
     if truncated {
         return Err(too_large());
     }
-    let stem = name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+    let stem = name
+        .rsplit_once('.')
+        .map_or(name.as_str(), |(stem, _)| stem);
     let extension = super::extension_for(&mime, None);
     let path = super::named_media_path(folder, &mime, &format!("{stem}.{extension}"))
         .unwrap_or_else(|| folder.join(format!("link.{extension}")));
@@ -669,7 +676,10 @@ mod tests {
         let path = folder.path().join("photo.jpg");
         assert_eq!(unused_path(path.clone()), path);
         std::fs::write(&path, b"x").unwrap();
-        assert_eq!(unused_path(path.clone()), folder.path().join("photo (2).jpg"));
+        assert_eq!(
+            unused_path(path.clone()),
+            folder.path().join("photo (2).jpg")
+        );
     }
 
     #[test]

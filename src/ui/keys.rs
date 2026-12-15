@@ -1377,9 +1377,10 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
         "Zoom in / out" => gettext(locale, "Zoom in / out"),
         "Reset zoom" => gettext(locale, "Reset zoom"),
         // Fork rows (FORK.md), English only.
-        "Full screen (point at the top edge for the window buttons)" => {
-            gettext(locale, "Full screen (point at the top edge for the window buttons)")
-        }
+        "Full screen (point at the top edge for the window buttons)" => gettext(
+            locale,
+            "Full screen (point at the top edge for the window buttons)",
+        ),
         "Search chats and messages" => gettext(locale, "Search chats and messages"),
         "From the message box to the messages and back (in a chat)" => gettext(
             locale,

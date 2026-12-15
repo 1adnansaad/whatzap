@@ -27,7 +27,9 @@ const KEEP: f32 = 36.0;
 #[derive(Clone, Copy)]
 enum Change {
     Reset,
-    Turn { clockwise: bool },
+    Turn {
+        clockwise: bool,
+    },
     /// Fork (FORK.md): takes the last line drawn away.
     Undo,
 }
@@ -113,7 +115,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 height: edit.height,
             };
             if let Some(colour) = pen {
-                draw(ui, &mut edit.doodles, place, PEN_COLOURS[colour % PEN_COLOURS.len()]);
+                draw(
+                    ui,
+                    &mut edit.doodles,
+                    place,
+                    PEN_COLOURS[colour % PEN_COLOURS.len()],
+                );
             }
             paint_doodles(ui, &edit.doodles, place);
             // The region is kept in the picture's pixels, so a drag is turned
@@ -324,9 +331,10 @@ fn draw(ui: &mut egui::Ui, doodles: &mut Vec<Doodle>, place: Place, colour: [u8;
     } else if canvas.dragged()
         && let Some(doodle) = doodles.last_mut()
     {
-        let far = doodle.points.last().is_none_or(|last| {
-            (last[0] - here[0]).hypot(last[1] - here[1]) * place.scale >= 2.0
-        });
+        let far = doodle
+            .points
+            .last()
+            .is_none_or(|last| (last[0] - here[0]).hypot(last[1] - here[1]) * place.scale >= 2.0);
         if far {
             doodle.points.push(here);
         }
@@ -339,7 +347,11 @@ fn paint_doodles(ui: &egui::Ui, doodles: &[Doodle], place: Place) {
         let [red, green, blue, alpha] = doodle.color;
         let colour = Color32::from_rgba_unmultiplied(red, green, blue, alpha);
         let width = doodle.width * place.scale;
-        let points: Vec<Pos2> = doodle.points.iter().map(|point| place.to_screen(*point)).collect();
+        let points: Vec<Pos2> = doodle
+            .points
+            .iter()
+            .map(|point| place.to_screen(*point))
+            .collect();
         // Round ends, as the sent picture has.
         for end in [points.first(), points.last()].into_iter().flatten() {
             ui.painter().circle_filled(*end, width / 2.0, colour);
@@ -360,7 +372,11 @@ fn pen_controls(
     pen: Option<usize>,
     drawn: bool,
 ) -> bool {
-    let toggle = if pen.is_some() { "Stop drawing" } else { "Draw" };
+    let toggle = if pen.is_some() {
+        "Stop drawing"
+    } else {
+        "Draw"
+    };
     let colour = if pen.is_some() {
         palette.accent
     } else {

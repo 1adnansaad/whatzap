@@ -5070,7 +5070,9 @@ impl App {
                 // Fork (FORK.md): a video fetched for a message box goes to it.
                 match &fetch {
                     crate::ytdlp::Fetch::Fetched(path) => self.link_fetched(&url, Ok(path.clone())),
-                    crate::ytdlp::Fetch::Failed(error) => self.link_fetched(&url, Err(error.clone())),
+                    crate::ytdlp::Fetch::Failed(error) => {
+                        self.link_fetched(&url, Err(error.clone()))
+                    }
                     _ => {}
                 }
                 self.ytdlp.fetches.insert(url, fetch);
@@ -9144,10 +9146,13 @@ impl App {
                 } else if let Some(url) = crate::safety::external_url(&url) {
                     ctx.open_url(egui::OpenUrl::new_tab(url));
                 } else {
-                    self.toast_error(crate::i18n::gettext(
-                        self.locale,
-                        "This link type cannot be opened from ZapFast",
-                    ).replace("ZapFast", "WhatZap"));
+                    self.toast_error(
+                        crate::i18n::gettext(
+                            self.locale,
+                            "This link type cannot be opened from ZapFast",
+                        )
+                        .replace("ZapFast", "WhatZap"),
+                    );
                 }
             }
             Action::JoinCallLink { token, video } => {
@@ -25148,8 +25153,9 @@ mod tests {
             &ctx,
         );
         assert!(
-            std::iter::from_fn(|| commands.try_recv().ok())
-                .any(|command| matches!(command, Command::FetchLinkMedia { url } if url == picture))
+            std::iter::from_fn(|| commands.try_recv().ok()).any(
+                |command| matches!(command, Command::FetchLinkMedia { url } if url == picture)
+            )
         );
         app.apply_backend_event(
             Event::LinkMediaFetched {

@@ -2823,9 +2823,9 @@ fn offer_strip(app: &App, ui: &mut egui::Ui, icon: Icon, label: &str) -> Offer {
 /// Fork (FORK.md): a key's name in a small cap, as the chat list's hints
 /// draw it, saying which key does what the control beside it does.
 fn key_cap(ui: &mut egui::Ui, palette: &Palette, key: &str) {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(key.to_owned(), theme::semibold(11.0), palette.secondary);
+    let galley =
+        ui.painter()
+            .layout_no_wrap(key.to_owned(), theme::semibold(11.0), palette.secondary);
     let (rect, _) = ui.allocate_exact_size(galley.size() + vec2(10.0, 6.0), Sense::hover());
     ui.painter().rect(
         rect,
@@ -2834,8 +2834,11 @@ fn key_cap(ui: &mut egui::Ui, palette: &Palette, key: &str) {
         Stroke::new(1.0, palette.outline),
         egui::StrokeKind::Inside,
     );
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, palette.secondary);
+    ui.painter().galley(
+        rect.center() - galley.size() / 2.0,
+        galley,
+        palette.secondary,
+    );
 }
 
 /// Fork (FORK.md): the video link whose quality the message box is asking
@@ -2903,7 +2906,11 @@ fn link_offer_strip(app: &mut App, ui: &mut egui::Ui) {
                     Some("video") => (Icon::Play, "video"),
                     _ => (Icon::FileText, "sound"),
                 };
-                (false, icon, format!("Attach the {what} this link leads to?"))
+                (
+                    false,
+                    icon,
+                    format!("Attach the {what} this link leads to?"),
+                )
             })
     };
     let Some((video, icon, label)) = offer else {
@@ -2962,7 +2969,8 @@ fn quality_strip(app: &App, ui: &mut egui::Ui) -> Quality {
         // Main navigation leaves Tab to the strip, as for the offer.
         ui.ctx()
             .data_mut(|data| data.insert_temp(path_offer_id(), true));
-        if app.emoji_start.is_none() && app.mention_start.is_none() && take_plain_key(ui, Key::Tab) {
+        if app.emoji_start.is_none() && app.mention_start.is_none() && take_plain_key(ui, Key::Tab)
+        {
             ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
             chosen = Some(DEFAULT_HEIGHT);
         }
@@ -3050,7 +3058,11 @@ fn link_fetch_strip(app: &mut App, ui: &mut egui::Ui) {
                 }) if asked.video => Some(*fraction),
                 _ => None,
             };
-            let what = if asked.video { "the video" } else { "from the link" };
+            let what = if asked.video {
+                "the video"
+            } else {
+                "from the link"
+            };
             match fraction {
                 Some(fraction) => format!("Fetching {what}… {:.0}%", fraction * 100.0),
                 None => format!("Fetching {what}…"),
@@ -5513,18 +5525,14 @@ fn quick_reaction_row(
         let line = widgets::line(ui, emoji, theme::regular(20.0), palette.text, 40.0, 1);
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
         // Screen readers speak the emoji's name.
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), emoji)
-        });
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), emoji));
         theme::focus_outline(ui, response.id, rect, 17.0);
         if chosen {
             ui.painter()
                 .circle_filled(rect.center(), 17.0, palette.surface_active);
-            ui.painter().circle_stroke(
-                rect.center(),
-                16.0,
-                Stroke::new(1.5, palette.accent),
-            );
+            ui.painter()
+                .circle_stroke(rect.center(), 16.0, Stroke::new(1.5, palette.accent));
         } else if response.hovered() {
             ui.painter()
                 .circle_filled(rect.center(), 17.0, palette.surface_hover);
@@ -5551,9 +5559,7 @@ fn quick_reaction_row(
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
     // The tooltip doubles as the screen reader's label.
     let more = crate::i18n::gettext(view.locale, "React with any emoji").into_owned();
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &more)
-    });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &more));
     theme::focus_outline(ui, response.id, rect, 17.0);
     if ui.is_rect_visible(rect) {
         let hovered = response.hovered();

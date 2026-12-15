@@ -162,7 +162,11 @@ fn paint_doodles(picture: &mut image::RgbaImage, doodles: &[Doodle]) {
         let pairs: Vec<[[f32; 2]; 2]> = if doodle.points.len() == 1 {
             vec![[first, first]]
         } else {
-            doodle.points.windows(2).map(|pair| [pair[0], pair[1]]).collect()
+            doodle
+                .points
+                .windows(2)
+                .map(|pair| [pair[0], pair[1]])
+                .collect()
         };
         for [from, to] in pairs {
             let near_x = span(from[0].min(to[0]), from[0].max(to[0]), width);
@@ -267,7 +271,11 @@ mod tests {
         };
         let mut picture = image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 255, 255]));
         paint_doodles(&mut picture, &[dot]);
-        assert_eq!(picture.get_pixel(3, 3).0, [0, 0, 255, 255], "away from the dot");
+        assert_eq!(
+            picture.get_pixel(3, 3).0,
+            [0, 0, 255, 255],
+            "away from the dot"
+        );
         let soft = picture.get_pixel(1, 1).0;
         assert!(soft[0] > 0 && soft[2] > 0, "a soft edge: {soft:?}");
         // Turned a quarter clockwise, the top row of a 4x2 picture becomes the
@@ -283,7 +291,10 @@ mod tests {
             source.put_pixel(0, 1, image::Rgba([0, 0, 0, 0]));
             let mut bytes = Vec::new();
             source
-                .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+                .write_to(
+                    &mut std::io::Cursor::new(&mut bytes),
+                    image::ImageFormat::Png,
+                )
                 .unwrap();
             bytes
         };
@@ -291,7 +302,11 @@ mod tests {
         assert_eq!(edited.extension, "png");
         let turned = image::load_from_memory(&edited.bytes).unwrap().to_rgba8();
         assert_eq!(turned.dimensions(), (2, 4));
-        assert_eq!(turned.get_pixel(1, 2).0, [255, 0, 0, 255], "the right column");
+        assert_eq!(
+            turned.get_pixel(1, 2).0,
+            [255, 0, 0, 255],
+            "the right column"
+        );
         assert_eq!(turned.get_pixel(0, 2).0, [0, 0, 255, 255], "the left one");
     }
 
@@ -461,7 +476,8 @@ mod tests {
         let (width, height) = (4u32, 2u32);
         let mut rgba = [0u8, 0, 255, 255].repeat((width * height) as usize);
         rgba[..4].copy_from_slice(&[255, 0, 0, 255]);
-        let bytes = edit_pasted(&rgba, width, height, PictureCrop::full(2, 4), 1, &[]).expect("edits");
+        let bytes =
+            edit_pasted(&rgba, width, height, PictureCrop::full(2, 4), 1, &[]).expect("edits");
         let picture = decoded(&bytes);
         assert_eq!(picture.dimensions(), (2, 4));
         let top_right = picture.get_pixel(1, 0);
@@ -505,8 +521,8 @@ mod tests {
         assert_eq!(read(&written).dimensions(), (200, 120));
         // The same crop of the same picture lands on the same name, so a
         // second look at it writes nothing new.
-        let again =
-            write(&PictureSource::File(source), 800, 600, crop, 0, &[], &dir).expect("writes it again");
+        let again = write(&PictureSource::File(source), 800, 600, crop, 0, &[], &dir)
+            .expect("writes it again");
         assert_eq!(again, written);
         // A pasted picture goes the same way, from the pixels it was given.
         let pasted = std::sync::Arc::new([0u8, 0, 255, 255].repeat(800 * 600));

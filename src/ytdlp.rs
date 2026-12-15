@@ -217,7 +217,8 @@ pub fn video_site(url: &str) -> Option<VideoSite> {
     let first = segments.first().copied().unwrap_or_default();
     let watch = path == "/watch" && url.query_pairs().any(|(key, _)| key == "v");
     match host.as_str() {
-        "youtube.com" => (watch || (matches!(first, "shorts" | "live" | "embed") && segments.len() > 1))
+        "youtube.com" => (watch
+            || (matches!(first, "shorts" | "live" | "embed") && segments.len() > 1))
             .then_some(VideoSite::YouTube),
         "youtu.be" => (!first.is_empty()).then_some(VideoSite::YouTube),
         "x.com" | "twitter.com" => segments
@@ -768,9 +769,15 @@ mod tests {
             ("https://x.com/someone/status/123", VideoSite::X),
             ("https://twitter.com/someone/status/123", VideoSite::X),
             ("https://www.instagram.com/reel/Cabc/", VideoSite::Instagram),
-            ("https://www.facebook.com/someone/videos/123/", VideoSite::Facebook),
+            (
+                "https://www.facebook.com/someone/videos/123/",
+                VideoSite::Facebook,
+            ),
             ("https://fb.watch/abc/", VideoSite::Facebook),
-            ("https://www.tiktok.com/@someone/video/123", VideoSite::TikTok),
+            (
+                "https://www.tiktok.com/@someone/video/123",
+                VideoSite::TikTok,
+            ),
             ("https://vm.tiktok.com/ZMabc/", VideoSite::TikTok),
             ("https://vimeo.com/123456", VideoSite::Link),
         ] {
