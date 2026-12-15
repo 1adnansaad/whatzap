@@ -2918,7 +2918,8 @@ fn link_offer_strip(app: &mut App, ui: &mut egui::Ui) {
     };
     let attach = |app: &mut App, url: String, video: Option<u32>| {
         if let Some(start) = app.composer.find(&url) {
-            app.composer = crate::app::without_paths(&app.composer, &[start..start + url.len()]);
+            let link = start..start + url.len();
+            app.composer = crate::app::without_paths(&app.composer, std::slice::from_ref(&link));
         }
         app.actions.push(Action::AttachLink { url, video });
     };
