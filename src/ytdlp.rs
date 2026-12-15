@@ -665,7 +665,7 @@ fn picture_extension(url: &str) -> &'static str {
 }
 
 /// Fetches the video at `url` into `into` as an MP4 at most `height` lines
-/// high, as [`sort`] picks it, handing `progress` the fraction done as it
+/// high, as `sort` picks it, handing `progress` the fraction done as it
 /// goes.
 pub fn download(
     dir: &Path,
