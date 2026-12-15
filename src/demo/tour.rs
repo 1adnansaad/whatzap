@@ -277,24 +277,31 @@ fn script() -> Vec<Cue> {
             "Esc · Return to the chat",
         ),
     );
+    // Fork (FORK.md): Ctrl+Shift+[ and ], since Alt+↑/↓ in the message
+    // field move between it and the messages.
+    let switch = command() | Modifiers::SHIFT;
     add(
         2.1,
         Key(
-            egui::Key::ArrowUp,
-            Modifiers::ALT,
-            "Alt + ↑ · Previous chat",
+            egui::Key::OpenBracket,
+            switch,
+            "Ctrl + Shift + [ · Previous chat",
         ),
     );
     add(
         2.6,
-        Key(egui::Key::ArrowDown, Modifiers::ALT, "Alt + ↓ · Next chat"),
+        Key(
+            egui::Key::CloseBracket,
+            switch,
+            "Ctrl + Shift + ] · Next chat",
+        ),
     );
     add(
         3.1,
         Key(
-            egui::Key::ArrowUp,
-            Modifiers::ALT,
-            "Alt + ↑ · Previous chat",
+            egui::Key::OpenBracket,
+            switch,
+            "Ctrl + Shift + [ · Previous chat",
         ),
     );
     add(
@@ -336,7 +343,11 @@ fn script() -> Vec<Cue> {
     add(18.5, Click(left));
     add(
         20.2,
-        Key(egui::Key::ArrowDown, Modifiers::ALT, "Alt + ↓ · Next chat"),
+        Key(
+            egui::Key::CloseBracket,
+            switch,
+            "Ctrl + Shift + ] · Next chat",
+        ),
     );
     add(
         21.6,
@@ -387,9 +398,9 @@ fn script() -> Vec<Cue> {
     add(
         36.0,
         Key(
-            egui::Key::ArrowUp,
-            Modifiers::ALT,
-            "Alt + ↑ · Previous chat",
+            egui::Key::OpenBracket,
+            switch,
+            "Ctrl + Shift + [ · Previous chat",
         ),
     );
     add(

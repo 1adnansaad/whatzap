@@ -1461,9 +1461,10 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let _ = ctx.run_ui(input, |ui| {
+            let mut output = ctx.run_ui(input, |ui| {
                 shown = controls_shown(ui, &call, video, pinned, area);
             });
+            output.textures_delta.clear();
             shown
         };
         let moved = |x: f32| vec![egui::Event::PointerMoved(egui::pos2(x, 300.0))];

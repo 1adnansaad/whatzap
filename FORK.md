@@ -541,7 +541,10 @@ fastframe-ui, egui `b6bb69b`; 2026-12-15).
   `alt_arrows_move_between_the_message_box_and_the_messages`), `src/demo.rs`
   (upstream's
   `switching_chats_by_keyboard_from_the_field_focuses_a_read_only_chats_list`
-  switches with Ctrl+Shift+] instead), `docs/_guide/using-zapfast.md`.
+  and `a_menu_left_by_a_chat_switch_takes_no_focus_later` switch with
+  Ctrl+Shift+] and [ instead), `src/demo/tour.rs` (the launch tour's chat
+  switches press Ctrl+Shift+[ and ] instead of Alt+↑/↓),
+  `docs/_guide/using-zapfast.md`.
 - **Cost:** from the message box, upstream's Alt+↑/↓ chat switching is gone;
   Ctrl+Shift+[ and ] (as in WhatsApp) and Ctrl+1..9 still switch from there.
   English-only shortcut row.

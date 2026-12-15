@@ -10267,7 +10267,9 @@ mod tests {
 
     /// A menu opened from the keyboard and then left by a chat switch, not
     /// closed, takes no focus when its chat is opened again: opening a chat
-    /// focuses the message field.
+    /// focuses the message field. (Fork, FORK.md: switched with
+    /// Ctrl+Shift+] and [, since Alt+↑ in the message field goes to the
+    /// messages.)
     #[test]
     fn a_menu_left_by_a_chat_switch_takes_no_focus_later() {
         let mut app = app();
@@ -10275,9 +10277,10 @@ mod tests {
         app.attach(&ctx);
         open_menu_by_keys(&mut app, &ctx);
         let chat = app.open_chat.clone().unwrap();
-        press_key(&mut app, &ctx, egui::Key::ArrowDown, egui::Modifiers::ALT);
+        let switch = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        press_key(&mut app, &ctx, egui::Key::CloseBracket, switch);
         assert_ne!(app.open_chat.as_ref(), Some(&chat));
-        press_key(&mut app, &ctx, egui::Key::ArrowUp, egui::Modifiers::ALT);
+        press_key(&mut app, &ctx, egui::Key::OpenBracket, switch);
         assert_eq!(app.open_chat.as_ref(), Some(&chat));
         assert!(!egui::Popup::is_any_open(&ctx));
         assert_eq!(
