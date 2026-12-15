@@ -1,0 +1,5 @@
+the right click keyboard button should open the context menu when I am alt'ed in and on a chat
+
+while clicking tab to embed a yt / x / else video, after pressing tab, I get another keyboard option to choose the quality of the  video I  want to send
+
+i should be allowed to collapse my own video completely during video calls, and the video call controls should auto hide when mouse is inactive
