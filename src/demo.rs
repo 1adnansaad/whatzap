@@ -27147,6 +27147,74 @@ mod tests {
         assert_eq!(count, 1, "exactly one focus border");
     }
 
+    /// Fork (FORK.md): focus the arrows move through the chat list keeps the
+    /// list scrolled to it, down past the window's foot and back up. egui
+    /// reports no `gained_focus` for an arrow's move, and the focused row used
+    /// to walk out of sight.
+    #[test]
+    fn arrows_through_the_chat_list_keep_the_focused_row_in_view() {
+        use crate::ui::chats::{chat_row_id, list_offset_id};
+        let mut app = app();
+        for index in 0..40 {
+            let id = format!("49170000{index:04}@s.whatsapp.net");
+            let mut chat = crate::model::Chat::new(id, format!("Fixture chat {index:03}"));
+            chat.last_activity = 1 + index as i64;
+            app.chats.push(chat);
+        }
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        // The open chat's field takes the focus first; let it, then move it
+        // to the row below the open chat's.
+        render(&mut app, &ctx);
+        render(&mut app, &ctx);
+        let first = app.visible_chats()[1].id.clone();
+        let row_rect = |ctx: &egui::Context, chat: &str| {
+            ctx.data(|data| data.get_temp::<egui::Rect>(chat_row_id(chat)))
+        };
+        // The list's top edge, where its first row starts unscrolled.
+        let top = row_rect(&ctx, &app.visible_chats()[0].id).unwrap().top();
+        let widget = ctx
+            .data(|data| data.get_temp::<egui::Id>(chat_row_id(&first).with("widget")))
+            .unwrap();
+        ctx.memory_mut(|memory| memory.request_focus(widget));
+        ctx.data_mut(|data| data.insert_temp(crate::theme::keyboard_focus_id(), true));
+        render(&mut app, &ctx);
+        let focused_row = |app: &App, ctx: &egui::Context| {
+            let focused = ctx.memory(|memory| memory.focused());
+            app.chats
+                .iter()
+                .find(|chat| {
+                    ctx.data(|data| data.get_temp::<egui::Id>(chat_row_id(&chat.id).with("widget")))
+                        == focused
+                })
+                .map(|chat| chat.id.clone())
+        };
+        let mut seen = vec![focused_row(&app, &ctx).expect("the row took the focus")];
+        for key in [egui::Key::ArrowDown, egui::Key::ArrowUp] {
+            for step in 0..20 {
+                press_key(&mut app, &ctx, key, egui::Modifiers::NONE);
+                let row = focused_row(&app, &ctx).unwrap_or_else(|| {
+                    panic!(
+                        "{key:?} {step}: focus left the rows for {:?}",
+                        focused_stop(&ctx)
+                    )
+                });
+                let rect = row_rect(&ctx, &row).unwrap();
+                assert!(
+                    rect.top() >= top - 0.5 && rect.bottom() <= 780.5,
+                    "{key:?}: the focused row {rect:?} is out of sight"
+                );
+                assert_ne!(seen.last(), Some(&row), "{key:?} moved on a row");
+                seen.push(row);
+            }
+            if key == egui::Key::ArrowDown {
+                let offset = ctx.data(|data| data.get_temp::<f32>(list_offset_id()));
+                assert!(offset.unwrap() > 0.0, "the list scrolled down");
+            }
+        }
+        assert_eq!(seen.last(), Some(&first), "back at the first row");
+    }
+
     #[test]
     fn main_tab_cycle_skips_rich_messages_and_chat_rows_in_both_directions() {
         use crate::ui::focus::Stop;

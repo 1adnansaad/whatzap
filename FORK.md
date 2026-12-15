@@ -602,6 +602,26 @@ fastframe-ui, egui `b6bb69b`; 2026-12-15).
 - **Cost:** English-only labels. Merge conflicts are likely where upstream
   changes the call screen's layout.
 
+### The chat list scrolls with the focus the arrows move
+
+- **What:** with a chat row focused, ↑ and ↓ move the focus through the list
+  and the list scrolls with it, keeping one row of room above and below the
+  focused one (`theme::reveal_focus_with_room`, called by `chats::row`).
+  `theme::reveal_due` now counts a focus change as a focused widget other
+  than the one last revealed, as well as egui's `gained_focus`, so every
+  widget revealed on focus also scrolls into view when the arrows bring
+  focus to it.
+- **Why:** egui never reports `gained_focus` for a move by the arrows (its
+  pass begins with the new widget already as last frame's focus), so the
+  focused row walked off the bottom of the list while it stayed put. And
+  egui's arrow move goes to the nearest widget's centre: with the row above
+  barely showing, ↑ jumped to the All chip over the list.
+- **Files:** `src/theme.rs` (`reveal_due`, `reveal_focus_with_room`),
+  `src/ui/chats.rs` (`row`), `src/demo.rs`
+  (`arrows_through_the_chat_list_keep_the_focused_row_in_view`).
+- **Cost:** drop the `reveal_due` part once egui reports arrow focus moves
+  as gained.
+
 ### No GitHub automation from upstream
 
 - **What:** upstream's whole `.github/` folder is gone: its workflows (CI,

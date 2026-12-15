@@ -1945,7 +1945,8 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         vec2(ui.available_width(), theme::ROW_HEIGHT),
         Sense::click(),
     );
-    theme::reveal_focus(&response);
+    // Fork (FORK.md): a row the arrows reach keeps its neighbours in view.
+    theme::reveal_focus_with_room(ui, &response, theme::ROW_HEIGHT);
     // The preview area and the whole last message, when the row cuts it short.
     let mut full_preview: Option<(Rect, String, String)> = None;
     response.widget_info(|| {

@@ -1240,13 +1240,56 @@ pub fn reveal_focus_in(ui: &egui::Ui, response: &Response) {
 /// Room kept around a widget [`reveal_focus`] scrolls into view.
 const FOCUS_SCROLL_MARGIN: f32 = 4.0;
 
-fn reveal_focus_aligned(response: &Response, align: Option<egui::Align>) {
+/// Whether `response` has the focus, moved there by the keyboard, and has
+/// not been revealed since. Once per focus change: scrolling again before
+/// the first scroll lands would overshoot. Fork (FORK.md): a focus change is
+/// also a focused widget other than the one last revealed, since egui never
+/// reports `gained_focus` for focus the arrow keys move (its pass begins
+/// with the new widget as last frame's focus), and so a chat row the arrows
+/// reached below the list's edge stayed out of sight.
+fn reveal_due(response: &Response) -> bool {
+    if !response.has_focus() {
+        return false;
+    }
     let keyboard = response
         .ctx
         .data(|data| data.get_temp::<bool>(keyboard_focus_id()).unwrap_or(false));
-    // Once per focus change: scrolling again before the first scroll lands
-    // would overshoot.
-    if keyboard && response.gained_focus() && response.interact_rect != response.rect {
+    let revealed = egui::Id::unique("focus-last-revealed");
+    let changed = response.gained_focus()
+        || response
+            .ctx
+            .data(|data| data.get_temp::<egui::Id>(revealed))
+            != Some(response.id);
+    response
+        .ctx
+        .data_mut(|data| data.insert_temp(revealed, response.id));
+    keyboard && changed
+}
+
+/// Fork (FORK.md): [`reveal_focus`] for a row of a list the arrows walk,
+/// keeping `room` points above and below it in view as well (as much of it
+/// as `ui`'s clip spares). The row's neighbours then show whole, so egui's
+/// next arrow move, which goes to the nearest widget's centre, lands on the
+/// neighbour rather than on a control beyond the list's edge.
+pub fn reveal_focus_with_room(ui: &egui::Ui, response: &Response, room: f32) {
+    if !reveal_due(response) {
+        return;
+    }
+    let clip = ui.clip_rect();
+    let spare = ((clip.height() - response.rect.height()) / 2.0 - FOCUS_SCROLL_MARGIN).max(0.0);
+    let target = response
+        .rect
+        .expand2(egui::vec2(0.0, room.min(spare)))
+        .expand(FOCUS_SCROLL_MARGIN);
+    if !clip.contains_rect(target) {
+        let mut shown = response.clone();
+        shown.rect = target;
+        shown.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+}
+
+fn reveal_focus_aligned(response: &Response, align: Option<egui::Align>) {
+    if reveal_due(response) && response.interact_rect != response.rect {
         // Jump rather than glide: the focus should be visible at once.
         // A small margin avoids subpixel clipping when scroll offsets round to
         // device pixels, and leaves room for the focus stroke.
