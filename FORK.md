@@ -12,8 +12,8 @@ says what each one is for.
 change that makes the fork differ from upstream, and when a sync drops or
 reworks one.
 
-Synced to: upstream `v0.22.0` (`0016be6`, with fastframe 0.19 and
-fastframe-ui; 2026-12-10).
+Synced to: upstream `v0.22.1` (`88786e7`, with fastframe 0.19 and
+fastframe-ui, egui `b6bb69b`; 2026-12-15).
 
 ## Changes
 
