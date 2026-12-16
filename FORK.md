@@ -50,21 +50,23 @@ fastframe-ui, egui `b6bb69b`; 2026-12-15).
   about that size, by finding it once with the arrows hidden).
 - **Cost:** the message list is about 7pt shorter.
 
-### Own icon from a gitignored `branding/` folder
+### Own icon from the `branding/` folder
 
 - **What:** `branding/icon.svg` (and optionally `icon-small.svg`,
   `icon.ico`) replaces the app icon: window, taskbar, tray, the in-app logo,
   and the exe's icon, which `build.rs` draws from the SVG at 16 to 256px.
-  Without those files upstream's icon is the placeholder. Only
-  `branding/README.md` is tracked.
-- **Why:** a personal icon that never enters git, and upstream icon updates
+  Without those files upstream's icon is the placeholder. Since 2026-12-16
+  `branding/icon.svg` (the green phone in a speech bubble) is tracked, so
+  every checkout builds with it; before, the folder was gitignored and the
+  icon lived on one machine.
+- **Why:** WhatZap's own icon in every build, while upstream icon updates
   still arrive for the placeholder.
 - **Files:** `build.rs` (picks the files, skips with a warning an SVG that
   draws nothing, such as one wrapping a bitmap, exports `ZAPFAST_ICON_SVG`
   and `ZAPFAST_ICON_SMALL_SVG`, writes `OUT_DIR/icon.ico`), `src/util.rs`
   (`MARK`/`SMALL_MARK` read those variables; unit tests keep upstream's mark,
   whose shape they check), `Cargo.toml` (resvg as a build-dependency),
-  `.gitignore`, `branding/README.md`.
+  `branding/icon.svg`, `branding/README.md`.
 - **Cost:** macOS (`packaging/macos/icon-1024.*`, the menu-bar template,
   which assumes upstream's colours), the Windows installer and Linux packages
   keep upstream's icon. Merge conflicts are likely only if upstream rewrites

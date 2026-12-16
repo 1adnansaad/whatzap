@@ -1,8 +1,7 @@
 # Branding
 
-Drop your own icon here. Git ignores everything in this folder except this
-file, so the icon stays on this machine. With the folder empty, the build
-uses ZapFast's own icon as a placeholder.
+WhatZap's icon lives here, in git, so every build uses it. With the folder
+empty, the build uses ZapFast's own icon as a placeholder.
 
 | File | Used for | If missing |
 | --- | --- | --- |

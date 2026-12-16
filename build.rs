@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 fn main() {
     fastframe_i18n::build::compile_catalogs("assets/i18n");
 
-    // Fork: files in the gitignored `branding/` folder replace the icon, and
-    // upstream's stays as the placeholder without them (FORK.md).
+    // Fork: files in the `branding/` folder (its icon.svg is tracked) replace
+    // the icon, and upstream's stays as the placeholder without them (FORK.md).
     println!("cargo:rerun-if-changed=branding");
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by Cargo"));
     let pick = |name: &str| Some(root.join("branding").join(name)).filter(|path| path.is_file());
